@@ -1,4 +1,4 @@
-mongodb+srv://umer:umer123@cluster0.2jetsmz.mongodb.net/learnbotx?retryWrites=true&w=majority&appName=Cluster0@echo off
+@echo off
 echo.
 echo ===================================================
 echo     LearnBotX - Full Application Startup

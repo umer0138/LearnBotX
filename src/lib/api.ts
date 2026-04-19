@@ -321,38 +321,95 @@ export const progressAPI = {
     },
 };
 
-// Quiz API
+// Quiz API - Orchestration with Qwen-Universal-Teacher via Flask
+const FLASK_API_BASE_URL = import.meta.env.VITE_FLASK_API_URL || "https://untidy-carload-freebie.ngrok-free.dev";
+
 export const quizAPI = {
-    generateFromPdf: async (pdfFile: File, difficulty: string): Promise<{ quiz: any[] }> => {
+    /**
+     * Generate quiz from PDF using Qwen-Universal-Teacher
+     * Sends to Express backend which forwards to Flask
+     */
+    generateFromPdf: async (pdfFile: File, difficulty: string, history?: string): Promise<{ quiz: any[] }> => {
         const formData = new FormData();
         formData.append('pdf', pdfFile);
         formData.append('tier', difficulty);
+        if (history) formData.append('history', history);
 
-        // We use fetch directly or modify apiRequest to handle FormData
-        // Since apiRequest forces JSON content-type, we'll do a custom call here
-        // matching the apiRequest pattern for consistency.
-        
+        // Use Express backend as orchestrator
         if (useDemoMode) {
             throw new Error('DEMO_MODE');
         }
 
-        const token = getToken();
-        const response = await fetch(`${API_URL}/quiz/generate-from-pdf`, {
-            method: 'POST',
-            body: formData,
-            headers: {
-                ...(token && { Authorization: `Bearer ${token}` }),
-            },
-        });
+        try {
+            console.log('🚀 Sending PDF to Qwen backend via Express...');
+            const token = getToken();
+            const response = await fetch(`${API_URL}/quiz/generate-from-pdf`, {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    ...(token && { Authorization: `Bearer ${token}` }),
+                },
+            });
 
-        const data = await response.json();
+            const data = await response.json();
 
-        if (!response.ok) {
-            throw new Error(data.message || 'Failed to generate quiz from PDF');
+            if (!response.ok) {
+                throw new Error(data.message || 'Failed to generate quiz from PDF');
+            }
+
+            console.log('✅ Qwen backend generated quiz successfully!');
+            console.log(`Model: ${data.model || 'Qwen-Universal-Teacher-v1'}`);
+            return data;
+        } catch (error: any) {
+            console.error('❌ Quiz Generation Error:', error.message);
+            throw error;
+        }
+    },
+
+    /**
+     * Check answer using Qwen-Universal-Teacher progress analysis
+     * Evaluates student answer and tracks progress
+     */
+    checkAnswer: async (questionObj: any, userChoice: number, difficulty?: string, context?: string, history?: string): Promise<{ is_correct: boolean; feedback: string }> => {
+        if (!questionObj || userChoice === undefined) {
+            throw new Error('Question object and user choice are required');
         }
 
-        return data;
-    },
+        if (useDemoMode) {
+            throw new Error('DEMO_MODE');
+        }
+
+        try {
+            console.log('📝 Sending answer to Qwen backend for progress analysis...');
+            const token = getToken();
+            const response = await fetch(`${API_URL}/quiz/check-answer`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token && { Authorization: `Bearer ${token}` }),
+                },
+                body: JSON.stringify({
+                    question_obj: questionObj,
+                    user_choice: userChoice,
+                    difficulty: difficulty || 'medium',
+                    context: context || '',
+                    history: history || ''
+                }),
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || 'Failed to check answer');
+            }
+
+            console.log('✅ Qwen backend progress analysis completed!');
+            return data;
+        } catch (error: any) {
+            console.error('❌ Answer Check Error:', error.message);
+            throw error;
+        }
+    }
 };
 
 // Types

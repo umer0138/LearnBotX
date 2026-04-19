@@ -176,6 +176,7 @@ export default function Quiz() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [quizError, setQuizError] = useState<string | null>(null);
   const { toast } = useToast();
 
   // Timer effect
@@ -190,12 +191,38 @@ export default function Quiz() {
   const startQuiz = async () => {
     if (pdfFile) {
       setIsGenerating(true);
+      setQuizError(null);
       try {
         const difficulty = selectedDifficulty || 'medium';
         const data = await quizAPI.generateFromPdf(pdfFile, difficulty);
         
-        if (!data.quiz || data.quiz.length === 0) {
-            throw new Error("No questions were generated.");
+        console.log('📊 Quiz response:', data);
+        console.log('🔍 Quiz data type:', typeof data.quiz, 'Is array?', Array.isArray(data.quiz));
+        
+        if (!data.quiz) {
+            throw new Error("No quiz data received from backend.");
+        }
+        
+        if (!Array.isArray(data.quiz)) {
+            throw new Error(`Quiz data is not an array. Got: ${typeof data.quiz}`);
+        }
+        
+        if (data.quiz.length === 0) {
+            throw new Error("No questions were generated. The PDF might be empty or unreadable.");
+        }
+        
+        // Validate first question structure
+        const firstQ = data.quiz[0];
+        console.log('❓ First question:', firstQ);
+        
+        if (!firstQ.question) {
+            console.warn('⚠️ First question missing "question" field. Available fields:', Object.keys(firstQ));
+            throw new Error(`Invalid question format. Missing question text. Got fields: ${Object.keys(firstQ).join(', ')}`);
+        }
+        
+        if (!Array.isArray(firstQ.options) || firstQ.options.length === 0) {
+            console.warn('⚠️ First question missing valid options. Got:', firstQ.options);
+            throw new Error(`Invalid question format. Missing answer options.`);
         }
 
         setQuestions(data.quiz);
@@ -205,14 +232,33 @@ export default function Quiz() {
         setAnswers([]);
         setTimeElapsed(0);
         
+        const source = data.source || 'AI';
+        const description = `Successfully created ${data.quiz.length} questions from your PDF.`;
+        
         toast({
-          title: "Quiz Generated! 🚀",
-          description: `Successfully created ${data.quiz.length} questions from your PDF.`,
+          title: `Quiz Generated! 🚀 (${source})`,
+          description,
         });
       } catch (error: any) {
+        console.error('Quiz generation error:', error);
+        
+        let errorMessage = "Could not generate AI quiz from the uploaded PDF.";
+        
+        if (error.message?.includes('Failed to fetch')) {
+          errorMessage = "Backend server is not responding. Make sure the server is running on http://localhost:5000";
+        } else if (error.message?.includes('quota') || error.message?.includes('429')) {
+          errorMessage = "API quota exceeded. Please try again in a few minutes.";
+        } else if (error.message?.includes('not an array')) {
+          errorMessage = `Data format issue: ${error.message}. Check backend logs for details.`;
+        } else if (error.message) {
+          errorMessage = error.message;
+        }
+        
+        setQuizError(errorMessage);
+        
         toast({
-          title: "Setup Failed",
-          description: error.message || "Could not generate AI quiz from the uploaded PDF.",
+          title: "Quiz Generation Failed",
+          description: errorMessage,
           variant: "destructive",
         });
       } finally {
@@ -233,13 +279,41 @@ export default function Quiz() {
     }
   };
 
-  const handleAnswer = (index: number) => {
+  const handleAnswer = async (index: number) => {
     if (showAnswer) return;
     setSelectedAnswer(index);
+    
+    // Get grading from Qwen backend
+    try {
+      const currentQuestion_obj = questions[currentQuestion];
+      const difficulty = selectedDifficulty || 'medium';
+      
+      // Build history string from previous answers
+      const history = `Answered ${answers.length} questions, ${score} correct`;
+      
+      const grading = await quizAPI.checkAnswer(
+        currentQuestion_obj,
+        index,
+        difficulty,
+        currentQuestion_obj.explanation || '', // Context for grading
+        history // Student progress history
+      );
+      
+      const isCorrect = grading.is_correct;
+      console.log(`📝 Qwen grade: ${isCorrect ? '✅ Correct' : '❌ Incorrect'}`);
+      console.log(`Progress: ${grading.promotion_status || 'continuing'}`);
+      
+      if (isCorrect) setScore(score + 1);
+      setAnswers([...answers, isCorrect]);
+    } catch (error) {
+      // Fallback to local grading if Flask is unavailable
+      console.warn('⚠️ Using local grading - Flask unavailable');
+      const isCorrect = index === questions[currentQuestion].correct;
+      if (isCorrect) setScore(score + 1);
+      setAnswers([...answers, isCorrect]);
+    }
+    
     setShowAnswer(true);
-    const isCorrect = index === questions[currentQuestion].correct;
-    if (isCorrect) setScore(score + 1);
-    setAnswers([...answers, isCorrect]);
   };
 
   const nextQuestion = () => {
@@ -490,6 +564,30 @@ export default function Quiz() {
                     )}
                   </Button>
                 </motion.div>
+              </motion.div>
+            )}
+
+            {/* Error Display */}
+            {quizError && (
+              <motion.div
+                key="error"
+                initial={{ opacity: 0, y: -20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 20 }}
+                className="mb-8 p-6 bg-destructive/10 border border-destructive/30 rounded-xl"
+              >
+                <h3 className="font-semibold text-destructive mb-2">❌ Quiz Generation Failed</h3>
+                <p className="text-sm text-destructive/90 mb-4">{quizError}</p>
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={() => {
+                    setQuizError(null);
+                    setQuizState('setup');
+                  }}
+                >
+                  Try Again
+                </Button>
               </motion.div>
             )}
 

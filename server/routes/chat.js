@@ -8,21 +8,41 @@ const router = express.Router();
 // Initialize Gemini AI
 let genAI;
 let model;
+let geminiFailed = false;
 
 const initializeGemini = () => {
-    if (!genAI && process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'your-gemini-api-key-here') {
-        try {
-            console.log('🤖 Initializing Gemini AI...');
-            genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-            model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
-            console.log('✅ Gemini AI initialized successfully with model: gemini-2.0-flash');
-        } catch (error) {
-            console.error('❌ Gemini initialization error:', error.message);
-        }
-    } else if (!process.env.GEMINI_API_KEY) {
-        console.log('⚠️  GEMINI_API_KEY not found in environment');
+    if (genAI || geminiFailed) return; // Already initialized or failed before
+    
+    if (!process.env.GEMINI_API_KEY) {
+        console.error('❌ GEMINI_API_KEY not found in environment');
+        geminiFailed = true;
+        return;
+    }
+
+    if (process.env.GEMINI_API_KEY === 'your-gemini-api-key-here') {
+        console.warn('⚠️  GEMINI_API_KEY is placeholder - please set a valid key');
+        geminiFailed = true;
+        return;
+    }
+
+    try {
+        console.log('🤖 Initializing Gemini AI with key:', process.env.GEMINI_API_KEY.substring(0, 10) + '***');
+        genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+        model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+        console.log('✅ Gemini AI initialized successfully!');
+        console.log('📊 Model: Gemini 2.5 Flash');
+        console.log('🔑 API Key: ' + process.env.GEMINI_API_KEY.substring(0, 15) + '...');
+    } catch (error) {
+        console.error('❌ Gemini initialization failed:', error.message);
+        console.error('Full error:', error);
+        geminiFailed = true;
+        genAI = null;
+        model = null;
     }
 };
+
+// Initialize Gemini when route module loads
+initializeGemini();
 
 // System prompt for LearnBotX AI
 const SYSTEM_PROMPT = `You are LearnBotX, an expert AI learning assistant specialized in web development and programming education. 
@@ -62,8 +82,6 @@ router.post('/message', protect, async (req, res) => {
             return res.status(400).json({ message: 'Message is required' });
         }
 
-        initializeGemini();
-
         let chat;
 
         // Find or create chat
@@ -87,25 +105,35 @@ router.post('/message', protect, async (req, res) => {
 
         let aiResponse;
 
-        // Check if Gemini is configured
-        if (model) {
-            try {
-                // Build conversation history for context
-                const conversationHistory = chat.messages.map(m =>
-                    `${m.role === 'user' ? 'User' : 'LearnBotX'}: ${m.content}`
-                ).join('\n\n');
+        // Check if Gemini is configured and initialized
+        if (!model || geminiFailed) {
+            return res.status(503).json({ 
+                message: 'AI service is not available. Please ensure GEMINI_API_KEY is properly configured.' 
+            });
+        }
 
-                const prompt = `${SYSTEM_PROMPT}\n\nConversation so far:\n${conversationHistory}\n\nRespond to the user's latest message as LearnBotX:`;
+        try {
+            console.log('📨 Sending message to Gemini:', message.substring(0, 50) + '...');
+            
+            // Build conversation history for context
+            const conversationHistory = chat.messages.map(m =>
+                `${m.role === 'user' ? 'User' : 'LearnBotX'}: ${m.content}`
+            ).join('\n\n');
 
-                const result = await model.generateContent(prompt);
-                aiResponse = result.response.text();
-            } catch (aiError) {
-                console.error('Gemini API error:', aiError);
-                aiResponse = "I'm having trouble connecting to my AI brain right now. Let me give you a helpful response anyway!\n\nWhat topic would you like to explore? I can help with:\n- JavaScript fundamentals\n- React development\n- TypeScript\n- And much more!";
-            }
-        } else {
-            // Fallback responses when Gemini is not configured
-            aiResponse = generateFallbackResponse(message);
+            const prompt = `${SYSTEM_PROMPT}\n\nConversation so far:\n${conversationHistory}\n\nRespond to the user's latest message as LearnBotX:`;
+
+            const startTime = Date.now();
+            const result = await model.generateContent(prompt);
+            const duration = Date.now() - startTime;
+            
+            aiResponse = result.response.text();
+            console.log(`✅ Gemini responded in ${duration}ms`);
+        } catch (aiError) {
+            console.error('❌ Gemini API error:', aiError.message);
+            console.error('Error details:', aiError);
+            return res.status(500).json({ 
+                message: 'AI service error: ' + aiError.message 
+            });
         }
 
         // Add AI response
@@ -125,7 +153,7 @@ router.post('/message', protect, async (req, res) => {
             }
         });
     } catch (error) {
-        console.error('Chat error:', error);
+        console.error('❌ Chat route error:', error);
         res.status(500).json({ message: 'Error processing chat message' });
     }
 });
@@ -188,103 +216,5 @@ router.delete('/:chatId', protect, async (req, res) => {
         res.status(500).json({ message: 'Error deleting chat' });
     }
 });
-
-// Fallback responses when Gemini is not configured
-function generateFallbackResponse(message) {
-    const lowerMessage = message.toLowerCase();
-
-    if (lowerMessage.includes('closure') || lowerMessage.includes('closures')) {
-        return `**Closures in JavaScript** 🎯
-
-A closure is a function that has access to variables from its outer (enclosing) scope, even after that outer function has returned.
-
-\`\`\`javascript
-function outer() {
-  let count = 0;
-  return function inner() {
-    count++;
-    return count;
-  };
-}
-
-const counter = outer();
-counter(); // 1
-counter(); // 2
-\`\`\`
-
-Closures are powerful for:
-- **Data privacy** - Creating private variables
-- **State persistence** - Maintaining state between calls
-- **Function factories** - Creating specialized functions
-
-Would you like me to explain more with examples?`;
-    }
-
-    if (lowerMessage.includes('hook') || lowerMessage.includes('react')) {
-        return `**React Hooks Explained** ⚛️
-
-Hooks are functions that let you use state and other React features in functional components.
-
-**useState** - For state management
-\`\`\`javascript
-const [count, setCount] = useState(0);
-\`\`\`
-
-**useEffect** - For side effects
-\`\`\`javascript
-useEffect(() => {
-  document.title = \`Count: \${count}\`;
-}, [count]);
-\`\`\`
-
-**Key Rules:**
-1. Only call hooks at the top level
-2. Only call hooks from React functions
-
-Need help with a specific hook?`;
-    }
-
-    if (lowerMessage.includes('typescript') || lowerMessage.includes('types')) {
-        return `**TypeScript Basics** 📘
-
-TypeScript adds static typing to JavaScript, helping catch errors early!
-
-\`\`\`typescript
-// Basic types
-let name: string = "LearnBotX";
-let age: number = 1;
-let isActive: boolean = true;
-
-// Arrays
-let skills: string[] = ["React", "Node"];
-
-// Interfaces
-interface User {
-  name: string;
-  email: string;
-  level?: string; // optional
-}
-\`\`\`
-
-TypeScript helps you:
-- Catch bugs at compile time 🐛
-- Better IDE autocomplete 💡
-- Self-documenting code 📝
-
-What aspect would you like to explore?`;
-    }
-
-    return `Great question! 🚀
-
-I'm here to help you learn programming and web development. I can assist with:
-
-- **JavaScript** - ES6+, closures, async/await
-- **React** - Components, hooks, state management
-- **TypeScript** - Types, interfaces, generics
-- **Node.js** - Express, APIs, databases
-- **And more!**
-
-What would you like to learn about today?`;
-}
 
 export default router;
