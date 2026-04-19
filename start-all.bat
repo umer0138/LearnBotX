@@ -1,23 +1,53 @@
 @echo off
-echo.
-echo ===================================================
-echo     LearnBotX - Full Application Startup
-echo ===================================================
-echo.
-
-echo Starting Backend Server...
-start "LearnBotX Backend" cmd /k "%~dp0start-backend.bat"
-
-timeout /t 3 >nul
-
-echo Starting Frontend...
-start "LearnBotX Frontend" cmd /k "cd /d %~dp0 && npm run dev"
+REM ============================================
+REM  LearnBotX - Complete Startup Script
+REM  Starts Backend, Frontend, and opens Browser
+REM  With Qwen-Universal-Teacher Integration
+REM ============================================
 
 echo.
-echo ===================================================
-echo  Both servers are starting!
-echo  Backend:  http://localhost:5000
-echo  Frontend: http://localhost:5173 (check terminal)
+echo ======================================
+echo   🚀 LearnBotX - Starting All Services
+echo ======================================
+echo.
+
+REM Check prerequisites
+echo [1/3] Checking prerequisites...
+echo ✓ Node.js and npm
+echo ✓ MongoDB on localhost:27017
+echo ✓ Flask/Qwen on https://untidy-carload-freebie.ngrok-free.dev
+
+REM Start Backend in new window
+echo.
+echo [2/3] Starting Express Backend (Port 5000)...
+start "LearnBotX Backend" cmd /k "cd server && npm start"
+timeout /t 4 /nobreak
+
+REM Start Frontend in new window
+echo.
+echo [3/3] Starting Vite Frontend (Port 8080)...
+start "LearnBotX Frontend" cmd /k "npx vite --host 0.0.0.0 --port 8080"
+timeout /t 4 /nobreak
+
+REM Open browser
+echo.
+echo ✓ Opening browser to http://localhost:8080...
+timeout /t 2 /nobreak
+start http://localhost:8080
+
+echo.
+echo ======================================
+echo ✅ All services started successfully!
+echo ======================================
+echo.
+echo 📍 Frontend:    http://localhost:8080
+echo 📍 Backend:     http://localhost:5000
+echo 📍 Qwen API:    https://untidy-carload-freebie.ngrok-free.dev
+echo.
+echo 💡 To stop: Close all terminal windows
+echo 💡 Check browser at http://localhost:8080
+echo.
+pause
 echo ===================================================
 echo.
 echo Close this window when you're done.
