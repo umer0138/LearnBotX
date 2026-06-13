@@ -8,7 +8,7 @@ interface PDFUploadProps {
   onUploadSuccess?: (response: any) => void;
 }
 
-const BACKEND_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+const BACKEND_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 
 export const PDFUpload = ({ onUploadSuccess }: PDFUploadProps) => {
@@ -135,7 +135,7 @@ export const PDFUpload = ({ onUploadSuccess }: PDFUploadProps) => {
         setUploading(false);
       });
 
-      xhr.open('POST', `${BACKEND_API_URL}/pdf/upload`);
+      xhr.open('POST', `${BACKEND_API_URL}/quiz/generate-from-pdf`);
       xhr.send(formData);
     } catch (error: any) {
       setUploadStatus('error');

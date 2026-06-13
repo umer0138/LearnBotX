@@ -1,7 +1,8 @@
 # 🚀 LearnBotX - Complete Setup & Run Guide
 
-**Last Updated:** April 19, 2026  
-**Project Status:** ✅ **FULLY OPERATIONAL**
+**Last Updated:** May 30, 2026  
+**Project Status:** ✅ **FULLY OPERATIONAL**  
+**Backend Platform:** Kaggle Notebook
 
 ---
 
@@ -11,7 +12,7 @@ LearnBotX is an AI-powered learning platform with three integrated components:
 
 1. **Frontend** - React + Vite (Port 8080)
 2. **Backend** - Express.js (Port 5000)
-3. **AI Model** - Qwen-Universal-Teacher in Google Colab (via ngrok tunnel)
+3. **AI Model** - Qwen-Universal-Teacher in Kaggle Notebook (via ngrok tunnel)
 4. **Database** - MongoDB (local)
 
 ---
@@ -24,20 +25,24 @@ Before running the project, ensure you have:
 - ✅ npm (v7+)
 - ✅ MongoDB running locally (port 27017)
 - ✅ Git
-- ✅ Google Colab with Qwen-Universal-Teacher model running
-- ✅ ngrok tunnel active from Colab
+- ✅ Kaggle Notebook with Qwen-Universal-Teacher model running
+- ✅ ngrok tunnel active from Kaggle Notebook
+
+📖 **Setup Kaggle Backend:** See [KAGGLE_BACKEND_SETUP.md](./KAGGLE_BACKEND_SETUP.md)
 
 ---
 
 ## 📍 **Current Configuration**
 
-### **Flask Backend (Qwen Model in Colab)**
+### **Flask Backend (Qwen Model in Kaggle Notebook)**
 ```
-ngrok URL: https://untidy-carload-freebie.ngrok-free.dev
+ngrok URL: https://untidy-carload-freebie.ngrok-free.dev (Replace with your Kaggle ngrok URL)
 Endpoints:
   - POST /generate     → Generate quiz from PDF text
   - POST /check_promotion → Check answer and analyze progress
 ```
+
+> **⚠️ Note:** Replace the ngrok URL with the one from your Kaggle Notebook. It changes each session.
 
 ### **Express Backend**
 ```
@@ -120,32 +125,31 @@ server/.env
 
 ## 🔄 **Update ngrok URL (When ngrok tunnel changes)**
 
-If your Colab ngrok URL changes, update these 4 files:
+Kaggle Notebook ngrok URLs change each session. Update these 2 files:
 
 ```powershell
 # File 1: server/.env
-FLASK_API_URL=https://YOUR_NEW_NGROK_URL
+FLASK_API_URL=https://YOUR_NEW_KAGGLE_NGROK_URL
 
 # File 2: learn-bot-main/.env
-VITE_FLASK_API_URL=https://YOUR_NEW_NGROK_URL
-
-# File 3: server/routes/quiz.js (Line 22)
-const FLASK_API = process.env.FLASK_API_URL || 'https://YOUR_NEW_NGROK_URL'
-
-# File 4: src/lib/api.ts (Line 325)
-const FLASK_API_BASE_URL = import.meta.env.VITE_FLASK_API_URL || "https://YOUR_NEW_NGROK_URL"
+VITE_FLASK_API_URL=https://YOUR_NEW_KAGGLE_NGROK_URL
 ```
 
-Then restart both servers.
+**Steps:**
+1. Run Kaggle Flask app
+2. Copy ngrok URL from output
+3. Update `.env` files
+4. Restart Express backend: `npm start` in `server/` folder
+5. Restart React frontend: `npm run dev`
 
 ---
 
 ## 🔧 **Troubleshooting**
 
 ### **Issue: "No questions were generated"**
-- **Check:** Is Flask backend running in Colab?
+- **Check:** Is Flask backend running in Kaggle Notebook?
 - **Check:** Is ngrok tunnel active?
-- **Check:** Is the ngrok URL correct?
+- **Check:** Is the ngrok URL correct in `.env`?
 
 ### **Issue: "Failed to connect to backend"**
 - **Check:** Is Express running on port 5000?
@@ -167,15 +171,15 @@ User uploads PDF in Browser
         ↓
 Frontend sends PDF → Express Backend (localhost:5000)
         ↓
-Express extracts text → Sends to Qwen Flask (ngrok URL)
+Express extracts text → Sends to Kaggle Flask (ngrok URL)
         ↓
-Qwen model generates quiz → Flask returns JSON
+Qwen model in Kaggle generates quiz → Flask returns JSON
         ↓
 Express parses & normalizes → Sends to Frontend
         ↓
 Frontend displays questions → User takes quiz
         ↓
-Answer submitted → Flask evaluates → Sends feedback
+Answer submitted → Kaggle Flask evaluates → Sends feedback
         ↓
 Frontend displays results
 ```
@@ -221,13 +225,13 @@ npm run build
 ### **Check All Systems**
 ```powershell
 # Test backend is running
-curl http://localhost:5000/health
+curl http://localhost:5000
 
 # Test MongoDB
 mongosh
 
-# Test Flask/Qwen
-curl -H "ngrok-skip-browser-warning: true" https://untidy-carload-freebie.ngrok-free.dev
+# Test Flask/Qwen (Replace with your Kaggle ngrok URL)
+curl -H "ngrok-skip-browser-warning: true" https://your-kaggle-ngrok-url.ngrok-free.dev
 ```
 
 ---
@@ -236,11 +240,12 @@ curl -H "ngrok-skip-browser-warning: true" https://untidy-carload-freebie.ngrok-
 
 | Variable | Value | Purpose |
 |----------|-------|---------|
-| `FLASK_API_URL` | `https://untidy-carload-freebie.ngrok-free.dev` | Qwen model endpoint |
+| `FLASK_API_URL` | `https://your-kaggle-ngrok-url.ngrok-free.dev` | Kaggle Qwen model endpoint |
 | `MONGODB_URI` | `mongodb://localhost:27017/learnbot` | Database connection |
 | `GEMINI_API_KEY` | Your API key | Chat AI |
 | `PORT` | `5000` | Express server port |
 | `VITE_API_BASE_URL` | `http://localhost:5000` | Backend API URL |
+| `VITE_FLASK_API_URL` | `https://your-kaggle-ngrok-url.ngrok-free.dev` | Frontend to Flask URL |
 
 ---
 
@@ -260,10 +265,14 @@ curl -H "ngrok-skip-browser-warning: true" https://untidy-carload-freebie.ngrok-
 
 If issues occur:
 
-1. Check backend logs (terminal where Express is running)
+1. Check Express backend logs (terminal where Express is running)
 2. Check browser console (F12 → Console tab)
-3. Verify ngrok URL is active
-4. Restart servers: `taskkill /F /IM node.exe` then restart
+3. Verify ngrok URL is active from Kaggle Notebook
+4. Verify ngrok URL is correctly set in `.env` files
+5. Restart servers: `taskkill /F /IM node.exe` then restart
+
+**Kaggle Setup Issues?** See [KAGGLE_BACKEND_SETUP.md](./KAGGLE_BACKEND_SETUP.md)  
+**Using Old Colab?** See [COLAB_DEPRECATED.md](./COLAB_DEPRECATED.md) for migration guide
 
 ---
 

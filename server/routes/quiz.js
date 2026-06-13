@@ -9,99 +9,74 @@ const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
 
 /**
+ * Generate a fallback learning path structure when Gemini/API fails
+ * Creates a basic learning path with structured steps based on quiz content
+ */
+function generateFallbackLearningPath(quizQuestions) {
+  if (!quizQuestions || quizQuestions.length === 0) {
+    return null;
+  }
+
+  const numSteps = Math.min(5, Math.max(3, Math.ceil(quizQuestions.length / 2)));
+  const stepsPerUnit = Math.ceil(quizQuestions.length / numSteps);
+  
+  const steps = [];
+  for (let i = 0; i < numSteps; i++) {
+    const startIdx = i * stepsPerUnit;
+    const endIdx = Math.min(startIdx + stepsPerUnit, quizQuestions.length);
+    const topicQuestions = quizQuestions.slice(startIdx, endIdx);
+    
+    steps.push({
+      step_number: i + 1,
+      title: `Topic Module ${i + 1}`,
+      description: `Master the core concepts from questions ${startIdx + 1}-${endIdx}`,
+      topics: topicQuestions.map((q, idx) => ({
+        topic_name: `Concept ${idx + 1}`,
+        description: q.q ? q.q.substring(0, 60) + '...' : 'Learn key concepts'
+      })),
+      difficulty: 'Intermediate',
+      estimated_hours: 0.5 + (topicQuestions.length * 0.25),
+      progress_percent: 0,
+      status: i === 0 ? 'in_progress' : (i > 0 ? 'locked' : 'completed'),
+      xp_reward: 100 * (i + 1),
+      tips: [
+        'Review the concept carefully',
+        'Take notes while learning',
+        'Practice with similar problems'
+      ]
+    });
+  }
+
+  return {
+    overall_progress: {
+      total_steps: numSteps,
+      completed_steps: 0,
+      in_progress_steps: 1,
+      locked_steps: numSteps - 1,
+      total_xp: steps.reduce((sum, s) => sum + s.xp_reward, 0),
+      xp_earned: 0,
+      completion_percentage: 0,
+      current_level: 1
+    },
+    steps: steps,
+    generated_at: new Date().toISOString(),
+    source: 'fallback'
+  };
+}
+
+/**
  * LearnBotX Orchestration Agent
- * Coordinates with Qwen-Universal-Teacher Python Flask server
+ * Coordinates with Qwen-Universal-Teacher Python Flask server (Kaggle Notebook)
  * 
  * Endpoints:
  * - POST /generate: Generate quiz from PDF using Qwen-Universal-Teacher
  * - POST /check_promotion: Check answer and analyze progress
- * 
- * Base URL: https://untidy-carload-freebie.ngrok-free.dev
  */
 
 const FLASK_API = (process.env.FLASK_API_URL || 'https://untidy-carload-freebie.ngrok-free.dev').replace(/\/$/, '');
 
-// Fallback questions if Flask is completely unavailable
-const DEMO_QUESTIONS = {
-  easy: [
-    {
-      question: 'What is the primary purpose of this document?',
-      options: ['Educational', 'Marketing', 'Technical Reference', 'Entertainment'],
-      correct: 2,
-      explanation: 'Based on the document content provided.'
-    },
-    {
-      question: 'Who would benefit most from this information?',
-      options: ['Beginners', 'Experts only', 'Everyone equally', 'Developers only'],
-      correct: 0,
-      explanation: 'This content is designed to be accessible to people starting out.'
-    },
-    {
-      question: 'What is the main topic discussed?',
-      options: ['Business strategy', 'Technical concepts', 'Creative writing', 'Sports'],
-      correct: 1,
-      explanation: 'The document focuses on technical concepts and implementations.'
-    }
-  ],
-  medium: [
-    {
-      question: 'How would you apply the main concept from this text?',
-      options: ['In theory only', 'In practical applications', 'Only in specific domains', 'It has no applications'],
-      correct: 1,
-      explanation: 'The concepts discussed have practical real-world applications.'
-    },
-    {
-      question: 'What assumptions underlie the presented approach?',
-      options: ['No assumptions are made', 'Several key assumptions', 'Only one main assumption', 'The text is assumption-free'],
-      correct: 1,
-      explanation: 'The approach relies on several foundational assumptions that should be understood.'
-    },
-    {
-      question: 'Which of the following best describes the methodology?',
-      options: ['Theoretical only', 'Empirical with evidence', 'Purely anecdotal', 'Undefined'],
-      correct: 1,
-      explanation: 'The methodology is grounded in empirical evidence and testing.'
-    },
-    {
-      question: 'What is the relationship between the key concepts?',
-      options: ['Independent and unrelated', 'Directly causally linked', 'Tangentially related', 'Contradictory'],
-      correct: 1,
-      explanation: 'The concepts are interconnected and build upon each other.'
-    }
-  ],
-  hard: [
-    {
-      question: 'What are the potential limitations of the approach described?',
-      options: ['No limitations exist', 'Multiple factors could limit effectiveness', 'Cost is the only limitation', 'Unclear from the text'],
-      correct: 1,
-      explanation: 'Most real-world approaches have inherent limitations and constraints.'
-    },
-    {
-      question: 'How would you critique the underlying assumptions?',
-      options: ['They are beyond criticism', 'Valid but need examination', 'Fundamentally flawed', 'Not relevant'],
-      correct: 1,
-      explanation: 'Critical analysis of assumptions is essential for deeper understanding.'
-    },
-    {
-      question: 'What extensions or improvements could be made?',
-      options: ['None, the approach is perfect', 'Theoretical extensions possible', 'Only minor tweaks', 'Complete overhaul needed'],
-      correct: 1,
-      explanation: 'The approach could be extended and improved in several ways.'
-    },
-    {
-      question: 'How does this concept integrate with related fields?',
-      options: ['It exists in isolation', 'It connects with multiple domains', 'Limited integration possible', 'Integration is impossible'],
-      correct: 1,
-      explanation: 'This concept has significant connections and applications across related disciplines.'
-    },
-    {
-      question: 'What are the future implications of this approach?',
-      options: ['No future applications', 'Limited future potential', 'Significant future implications', 'Uncertain'],
-      correct: 2,
-      explanation: 'The approach has important implications for future developments in the field.'
-    }
-  ]
-};
+// ⚠️ PRODUCTION MODE: NO DEMO QUESTIONS
+// All quiz generation must come from Qwen backend or return errors to frontend
 
 /**
  * Helper function: Save PDF to temporary file
@@ -186,28 +161,33 @@ router.post('/generate-from-pdf', upload.single('pdf'), async (req, res) => {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'ngrok-skip-browser-warning': 'true'
+                'ngrok-skip-browser-warning': '69420'
             },
             body: JSON.stringify({
                 text: textContent,
                 difficulty: difficulty,
                 history: history
             }),
-            timeout: 45000 // Colab can be slow
+            timeout: 45000 // Kaggle notebook can take time for processing
         });
 
         console.log(`📊 Flask Response Status: ${response.status}`);
         
         const data = await response.json();
 
+        // Handle Flask response format: {status: "success", quiz: [...]}
+        if (data.status === 'error') {
+            console.warn(`⚠️ Flask backend error: ${data.message}`);
+            throw new Error(`Flask error: ${data.message}`);
+        }
+
         if (!response.ok) {
-            console.warn(`⚠️ Qwen backend failed with status ${response.status}`);
-            console.warn(`Response: ${JSON.stringify(data)}`);
-            throw new Error(`Qwen backend error: ${data.message || response.statusText}`);
+            console.warn(`⚠️ Flask backend failed with status ${response.status}`);
+            throw new Error(`HTTP ${response.status}: ${data.message || response.statusText}`);
         }
 
         console.log('✅ Qwen backend generated quiz successfully!');
-        console.log('📥 Raw Flask Response:', JSON.stringify(data).substring(0, 300));
+        console.log('📥 Raw Flask Response:', JSON.stringify(data).substring(0, 500));
         
         // Parse stringified JSON if needed
         let parsedData = data;
@@ -222,8 +202,9 @@ router.post('/generate-from-pdf', upload.single('pdf'), async (req, res) => {
             }
         }
         
-        // Normalize quiz data from Flask - handle multiple possible formats
-        let quizData = parsedData.quiz || parsedData.questions || parsedData.qestions || parsedData || [];
+        // Normalize quiz data from Flask - Flask returns {status: "success", quiz: [...]}
+        let quizData = parsedData.quiz || parsedData.questions || [];
+        console.log(`📊 Quiz data type: ${typeof quizData}, is array: ${Array.isArray(quizData)}`);
         
         // Check if quiz field is stringified JSON
         if (typeof quizData === 'string') {
@@ -343,26 +324,66 @@ router.post('/generate-from-pdf', upload.single('pdf'), async (req, res) => {
         
         console.log(`✅ Normalized to ${normalizedQuiz.length} questions for frontend`);
         
-        // Return clean JSON response
+        // Extract learning path from Flask response (can be null if Gemini failed)
+        let learningPath = data.learning_path || null;
+        
+        // If learning path is not in response, generate a basic one from quiz structure
+        if (!learningPath && data.quiz && Array.isArray(data.quiz)) {
+          console.log('⚠️ No learning path from Gemini - generating fallback learning path structure');
+          learningPath = generateFallbackLearningPath(data.quiz);
+        }
+        
+        console.log(`📚 Learning path included:`, learningPath ? 'yes' : 'no (Gemini failed, no fallback generated)');
+        
+        // Return clean JSON response with both quiz and learning_path
         return res.json({
             quiz: normalizedQuiz,
+            learning_path: learningPath,
             source: 'qwen',
             model: data.model || 'Qwen-Universal-Teacher-v1'
         });
 
     } catch (error) {
-        console.error('❌ Qwen Backend Error:', error.message);
-        console.warn('⚠️ Falling back to demo questions...');
-
-        // Fallback: Return demo questions
-        const diffKey = difficulty.toLowerCase() === 'hard' ? 'hard' : 
-                        difficulty.toLowerCase() === 'medium' ? 'medium' : 'easy';
+        console.error('❌ Flask Backend Connection Failed:', error.message);
+        console.error('Full Error:', error);
         
-        return res.json({
-            quiz: DEMO_QUESTIONS[diffKey] || DEMO_QUESTIONS.medium,
-            source: 'fallback',
-            error: error.message,
-            message: 'Using fallback questions - Flask server unavailable. Make sure to visit the ngrok URL in a browser first to bypass security warning.'
+        // Build detailed error message
+        let errorReason = 'Unknown error occurred';
+        
+        if (error.message.includes('ECONNREFUSED')) {
+            errorReason = `Connection refused. Flask backend is not running on ${FLASK_API}. Make sure your Kaggle Notebook Flask app is running.`;
+        } else if (error.message.includes('ENOTFOUND') || error.message.includes('getaddrinfo')) {
+            errorReason = `Cannot resolve host. Check your ngrok URL: ${FLASK_API}. The URL may have expired or be incorrect.`;
+        } else if (error.message.includes('ETIMEDOUT')) {
+            errorReason = `Connection timeout. The Flask backend at ${FLASK_API} is not responding. Check if the Kaggle Notebook is still running.`;
+        } else if (error.message.includes('401') || error.message.includes('403')) {
+            errorReason = `Access denied. The Flask backend is rejecting requests. Check CORS configuration and ngrok settings.`;
+        } else if (error.message.includes('500') || error.message.includes('502') || error.message.includes('503')) {
+            errorReason = `Flask backend error (${error.message}). Check the Kaggle Notebook logs for details.`;
+        } else {
+            errorReason = error.message;
+        }
+        
+        console.error(`📍 Flask API URL: ${FLASK_API}`);
+        console.error(`🔗 Error Reason: ${errorReason}`);
+        
+        // Return error response instead of demo questions
+        return res.status(503).json({
+            error: 'Backend Disconnected',
+            message: '❌ Your backend is disconnected. Quiz generation is currently unavailable.',
+            reason: errorReason,
+            details: {
+                flask_api_url: FLASK_API,
+                error_type: error.code || error.name,
+                timestamp: new Date().toISOString()
+            },
+            troubleshooting: [
+                '1. Make sure your Kaggle Notebook Flask app is running',
+                '2. Verify the ngrok URL is correct in server/.env (FLASK_API_URL)',
+                `3. Current ngrok URL: ${FLASK_API}`,
+                '4. Check Kaggle Notebook logs for any errors',
+                '5. Restart the Kaggle Flask app and update the ngrok URL in .env if it changed'
+            ]
         });
 
     } finally {
@@ -404,18 +425,24 @@ router.post('/check-answer', async (req, res) => {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'ngrok-skip-browser-warning': 'true'
+                'ngrok-skip-browser-warning': '69420'
             },
             body: JSON.stringify({
                 text: context || question_obj.explanation || '',
                 difficulty: difficulty || 'medium',
-                history: history || ''
+                history: Array.isArray(history) ? history : []
             }),
             timeout: 30000
         });
 
         console.log(`📊 Flask Response Status: ${response.status}`);
         const data = await response.json();
+
+        // Handle Flask response format
+        if (data.status === 'error') {
+            console.warn(`⚠️ Flask progress check error: ${data.message}`);
+            throw new Error(`Flask error: ${data.message}`);
+        }
 
         if (!response.ok) {
             console.warn(`⚠️ Qwen backend progress check failed with status ${response.status}`);

@@ -46,11 +46,29 @@ export default function Notes() {
   const loadNotes = async () => {
     try {
       const data = await notesAPI.getAll();
+      
+      // Also load offline/fallback notes saved from chat
+      try {
+        const fallback = JSON.parse(localStorage.getItem('fallback_notes') || '[]');
+        if (fallback.length > 0) {
+          setNotes([...data, ...fallback]);
+          return;
+        }
+      } catch (e) {
+        // ignore
+      }
+
       setNotes(data);
     } catch (error) {
       console.error('Failed to load notes:', error);
-      // Use empty array if API fails
-      setNotes([]);
+      
+      // Fallback to local storage if API fails completely
+      try {
+        const fallback = JSON.parse(localStorage.getItem('fallback_notes') || '[]');
+        setNotes(fallback);
+      } catch(e) {
+        setNotes([]);
+      }
     } finally {
       setIsLoading(false);
     }

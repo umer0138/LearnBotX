@@ -4,7 +4,10 @@ dns.setServers(['8.8.8.8', '8.8.4.4']);
 
 import express from 'express';
 import cors from 'cors';
+import multer from 'multer';
 import connectDB from './config/db.js';
+import { GoogleGenerativeAI } from '@google/generative-ai';
+import { PDFParse } from 'pdf-parse';
 
 // Import routes
 import authRoutes from './routes/auth.js';
@@ -22,8 +25,17 @@ if (!process.env.MONGODB_URI) {
 // Create Express app
 const app = express();
 
-// Connect to MongoDB
-connectDB();
+// Wrap everything in an async IIFE to properly handle async database connection
+(async () => {
+    // Connect to MongoDB (with fallback to in-memory)
+    await connectDB();
+
+    // Setup multer for file uploads
+const upload = multer({ storage: multer.memoryStorage() });
+
+// Initialize Gemini AI
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
 
 // Middleware
 app.use(cors({
@@ -63,6 +75,112 @@ app.post('/send', async (req, res) => {
     } catch (error) {
         console.error('Error calling Flask API:', error);
         res.status(500).json({ error: error.message || 'Failed to process message' });
+    }
+});
+
+// Generate Learning Path endpoint
+app.post('/api/generate_learning_path', upload.single('pdf'), async (req, res) => {
+    try {
+        // Check if file was uploaded
+        if (!req.file) {
+            return res.status(400).json({ 
+                status: 'error',
+                message: 'No PDF file uploaded' 
+            });
+        }
+
+        console.log('📄 Parsing PDF...');
+        let pdfText = '';
+        try {
+            const parser = new PDFParse({ buffer: req.file.buffer });
+            const pdfData = await parser.getText();
+            pdfText = pdfData.text;
+        } catch (pdfError) {
+            console.error('PDF parse error:', pdfError);
+            return res.status(400).json({
+                status: 'error',
+                message: 'Failed to parse PDF file'
+            });
+        }
+
+        if (!pdfText || pdfText.trim().length === 0) {
+            return res.status(400).json({
+                status: 'error',
+                message: 'PDF file is empty'
+            });
+        }
+
+        console.log('🤖 Generating learning path with Gemini AI...');
+        const prompt = `Analyze this educational content and create a structured learning path with 5-7 steps. 
+
+Content:
+${pdfText.substring(0, 3000)}
+
+Return ONLY valid JSON (no markdown, no code blocks) with this exact structure:
+{
+  "steps": [
+    {
+      "step_number": 1,
+      "title": "Step Title",
+      "status": "in_progress",
+      "description": "What to learn in this step",
+      "duration_hours": 2,
+      "lessons_count": 3,
+      "xp": 50,
+      "progress_percent": 0
+    }
+  ]
+}
+
+Important:
+- For step 1: set status to "in_progress", progress_percent: 0
+- For steps 2+: set status to "locked", progress_percent: 0
+- Each step should take 1-3 hours
+- Include 2-4 lessons per step
+- XP ranges from 50-150 per step
+- Return ONLY the JSON object, nothing else`;
+
+        const result = await model.generateContent(prompt);
+        const responseText = result.response.text();
+
+        let parsedResponse;
+        try {
+            parsedResponse = JSON.parse(responseText);
+        } catch (parseError) {
+            console.error('JSON parse error:', parseError);
+            console.error('Response text:', responseText);
+            return res.status(500).json({
+                status: 'error',
+                message: 'Failed to parse AI response'
+            });
+        }
+
+        // Calculate overall progress
+        const totalSteps = parsedResponse.steps.length;
+        const completedSteps = parsedResponse.steps.filter(s => s.status === 'completed').length;
+        const totalXP = parsedResponse.steps.reduce((sum, step) => sum + (step.xp || 0), 0);
+
+        const response_data = {
+            status: 'success',
+            learning_path: {
+                overall_progress: {
+                    total_steps: totalSteps,
+                    completed_steps: completedSteps,
+                    xp_earned: 0,
+                    percent_complete: 0
+                },
+                steps: parsedResponse.steps
+            }
+        };
+
+        console.log('✅ Learning path generated successfully');
+        res.json(response_data);
+    } catch (error) {
+        console.error('Generate learning path error:', error);
+        res.status(500).json({
+            status: 'error',
+            message: error.message || 'Failed to generate learning path'
+        });
     }
 });
 
@@ -118,3 +236,4 @@ app.listen(PORT, () => {
 ╚═══════════════════════════════════════════╝
   `);
 });
+})();

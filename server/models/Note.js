@@ -18,7 +18,6 @@ const noteSchema = new mongoose.Schema({
     },
     category: {
         type: String,
-        enum: ['javascript', 'react', 'typescript', 'general', 'quiz'],
         default: 'general'
     },
     tags: [{

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Navbar } from '@/components/layout/Navbar';
 import {
@@ -12,11 +13,12 @@ import {
   HelpCircle,
   History,
   Trash2,
-  Plus
+  Plus,
+  Save
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { chatAPI, ChatMessage } from '@/lib/api';
+import { chatAPI, notesAPI, ChatMessage } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
 interface Message {
@@ -41,7 +43,12 @@ const defaultMessage: Message = {
 };
 
 export default function Chat() {
-  const [messages, setMessages] = useState<Message[]>([defaultMessage]);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [learningTopic, setLearningTopic] = useState(location.state?.topic || null);
+  const [learningStepNumber, setLearningStepNumber] = useState(location.state?.stepNumber || null);
+
+  const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [currentChatId, setCurrentChatId] = useState<string | null>(null);
@@ -61,7 +68,18 @@ export default function Chat() {
   // Load chat history on mount
   useEffect(() => {
     loadChatHistory();
-  }, []);
+    // Use proper initial message if learning topic is present
+    if (learningTopic) {
+      setMessages([{
+        id: '1',
+        role: 'assistant',
+        content: `Welcome to the AI Tutor for **${learningTopic}**! 🚀\n\nI am ready to help you master this module. What specific questions do you have about this topic?`,
+        timestamp: new Date(),
+      }]);
+    } else {
+      setMessages([defaultMessage]);
+    }
+  }, [learningTopic]);
 
   const loadChatHistory = async () => {
     try {
@@ -196,6 +214,127 @@ export default function Chat() {
     });
   };
 
+  const markModuleComplete = () => {
+    if (!learningStepNumber) return;
+
+    try {
+      const persisted = localStorage.getItem('learningPath');
+      if (persisted) {
+        const pathData = JSON.parse(persisted);
+        
+        // Find current step
+        const currentStep = pathData.steps.find((s: any) => s.step_number === learningStepNumber);
+        if (currentStep) {
+          currentStep.status = 'completed';
+          currentStep.progress_percent = 100;
+          
+          // Update XP
+          const earned = currentStep.xp || currentStep.xp_reward || 100;
+          pathData.overall_progress.xp_earned += earned;
+          pathData.overall_progress.completed_steps += 1;
+          pathData.overall_progress.percent_complete = Math.round(
+            (pathData.overall_progress.completed_steps / pathData.overall_progress.total_steps) * 100
+          );
+        }
+
+        // Unlock next step
+        const nextStep = pathData.steps.find((s: any) => s.step_number === learningStepNumber + 1);
+        if (nextStep && nextStep.status === 'locked') {
+          nextStep.status = 'in_progress';
+          nextStep.progress_percent = 0;
+        }
+
+        // Save back
+        localStorage.setItem('learningPath', JSON.stringify(pathData));
+        window.dispatchEvent(new Event('storage'));
+
+        toast({
+          title: "Module Complete! 🎉",
+          description: `You've unlocked the next learning module.`,
+        });
+
+        // Remove the button and redirect to learning path
+        setLearningStepNumber(null);
+        navigate('/learning-path');
+      }
+    } catch (e) {
+      console.error('Failed to mark complete', e);
+    }
+  };
+
+  const saveToNotes = async () => {
+    if (messages.length <= 1) {
+      toast({
+        title: "Cannot save note",
+        description: "There are no messages in this chat yet.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    try {
+      // Format chat messages into a note format
+      let noteContent = '';
+      messages.forEach(m => {
+        if (m.id !== '1') { // Skip the default welcome message
+          const roleName = m.role === 'user' ? 'You' : 'AI Tutor';
+          noteContent += `### ${roleName}:\n${m.content}\n\n`;
+        }
+      });
+
+      const noteTitle = learningTopic 
+        ? `Notes: ${learningTopic}`
+        : `Chat Session: ${new Date().toLocaleDateString()}`;
+
+      await notesAPI.create({
+        title: noteTitle,
+        content: noteContent,
+        category: 'Chat Saved',
+      });
+
+      toast({
+        title: "Saved to Notes successfully! 📝",
+        description: "You can view this conversation in your Notes section.",
+        variant: "default"
+      });
+
+      // Redirect to the notes page after a short delay
+      setTimeout(() => navigate('/notes'), 500);
+
+    } catch (e: any) {
+      console.error("Save to notes failed:", e);
+      
+      // Fallback: Save to localStorage if API fails (so Demo mode works for notes)
+      try {
+        const storedNotes = JSON.parse(localStorage.getItem('fallback_notes') || '[]');
+        storedNotes.push({
+          _id: 'note-' + Date.now(),
+          title: noteTitle,
+          content: noteContent,
+          category: 'Chat Saved',
+          tags: [],
+          isPinned: false,
+          color: 'cyan',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+        localStorage.setItem('fallback_notes', JSON.stringify(storedNotes));
+        
+        toast({
+          title: "Saved offline! 📝",
+          description: "Saved locally since server connection failed.",
+        });
+        setTimeout(() => navigate('/notes'), 500);
+      } catch(fallbackErr) {
+        toast({
+          title: "Save failed",
+          description: e.message || "Could not save chat to notes. Please try again.",
+          variant: "destructive"
+        });
+      }
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <Navbar />
@@ -203,7 +342,7 @@ export default function Chat() {
       <main className="flex-1 pt-20 pb-4 flex flex-col">
         <div className="container mx-auto px-4 flex-1 flex flex-col max-w-4xl">
           {/* Header */}
-          <div className="py-4 flex items-center justify-between">
+          <div className="py-4 flex items-center justify-between flex-wrap gap-4">
             <div className="flex items-center gap-3">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass-card">
                 <Sparkles className="w-4 h-4 text-primary" />
@@ -212,6 +351,25 @@ export default function Chat() {
             </div>
 
             <div className="flex items-center gap-2">
+              {learningStepNumber && (
+                <Button 
+                  onClick={markModuleComplete} 
+                  className="bg-success hover:bg-success/90 text-primary-foreground gap-2 shrink-0 border border-success"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  Mark Module Complete
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={saveToNotes}
+                className="gap-2"
+                title="Save this conversation to Notes"
+              >
+                <Save className="w-4 h-4" />
+                Save to Notes
+              </Button>
               <Button
                 variant="ghost"
                 size="sm"

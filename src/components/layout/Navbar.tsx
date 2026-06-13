@@ -17,15 +17,16 @@ import {
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
 
-const navItems = [
-  { name: 'Home', path: '/dashboard', icon: Home },
-  { name: 'Quiz', path: '/quiz', icon: Brain },
-  { name: 'AI Chat', path: '/chat', icon: MessageSquare },
-  { name: 'Learning Path', path: '/learning-path', icon: Route },
-  { name: 'Notes', path: '/notes', icon: FileText },
-  { name: 'Profile', path: '/profile', icon: User },
-  { name: 'Settings', path: '/settings', icon: Settings },
+const getNavItems = (t: any) => [
+  { name: t('home'), path: '/dashboard', icon: Home },
+  { name: t('quiz'), path: '/quiz', icon: Brain },
+  { name: t('aiChat'), path: '/chat', icon: MessageSquare },
+  { name: t('learningPath'), path: '/learning-path', icon: Route },
+  { name: t('notes'), path: '/notes', icon: FileText },
+  { name: t('profile'), path: '/profile', icon: User },
+  { name: t('settings'), path: '/settings', icon: Settings },
 ];
 
 export function Navbar() {
@@ -33,6 +34,8 @@ export function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, isAuthenticated, logout } = useAuth();
+  const { t } = useLanguage();
+  const navItems = getNavItems(t);
 
   const handleLogout = () => {
     logout();
@@ -94,11 +97,11 @@ export function Navbar() {
               {isAuthenticated ? (
                 <>
                   <span className="text-sm text-muted-foreground">
-                    Hi, <span className="text-foreground font-medium">{user?.name?.split(' ')[0]}</span>
+                    {t('home').split(' ')[0] === 'Home' ? 'Hi' : 'السلام علیکم'}, <span className="text-foreground font-medium">{user?.name?.split(' ')[0]}</span>
                   </span>
                   <Button variant="ghost" size="sm" onClick={handleLogout}>
                     <LogOut className="w-4 h-4 mr-2" />
-                    Log Out
+                    {t('logOut')}
                   </Button>
                 </>
               ) : (

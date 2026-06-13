@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Navbar } from '@/components/layout/Navbar';
+import { useLanguage } from '@/context/LanguageContext';
 import {
   Brain,
   ChevronRight,
@@ -23,148 +25,22 @@ import { Button } from '@/components/ui/button';
 import { progressAPI, quizAPI } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
-const topics = [
-  { id: 'javascript', name: 'JavaScript', icon: '🟨', questions: 20, color: 'from-yellow-500 to-orange-500' },
-  { id: 'react', name: 'React', icon: '⚛️', questions: 15, color: 'from-cyan-400 to-blue-500' },
-  { id: 'typescript', name: 'TypeScript', icon: '🔷', questions: 18, color: 'from-blue-400 to-indigo-500' },
-  { id: 'python', name: 'Python', icon: '🐍', questions: 22, color: 'from-green-400 to-emerald-500' },
-  { id: 'nodejs', name: 'Node.js', icon: '💚', questions: 16, color: 'from-green-500 to-lime-500' },
-  { id: 'css', name: 'CSS & Tailwind', icon: '🎨', questions: 14, color: 'from-pink-400 to-purple-500' },
-];
+// Topics removed - PDF-only mode for backend-generated questions
 
+// Difficulty settings
 const difficulties = [
   { id: 'easy', name: 'Easy', color: 'text-success', bgColor: 'bg-success/20', description: 'Perfect for beginners', xpBonus: 1 },
   { id: 'medium', name: 'Medium', color: 'text-warning', bgColor: 'bg-warning/20', description: 'Test your skills', xpBonus: 1.5 },
   { id: 'hard', name: 'Hard', color: 'text-coral', bgColor: 'bg-coral/20', description: 'Challenge yourself', xpBonus: 2 },
 ];
 
-// Extended question bank
-const questionBank: Record<string, any[]> = {
-  javascript: [
-    {
-      question: 'What is the output of console.log(typeof null)?',
-      options: ['"null"', '"object"', '"undefined"', '"number"'],
-      correct: 1,
-      explanation: 'This is a famous JavaScript quirk. typeof null returns "object" due to a legacy bug in JavaScript.'
-    },
-    {
-      question: 'Which method removes the last element from an array?',
-      options: ['shift()', 'unshift()', 'pop()', 'push()'],
-      correct: 2,
-      explanation: 'pop() removes and returns the last element from an array, modifying the original array.'
-    },
-    {
-      question: 'What does the "const" keyword do in JavaScript?',
-      options: ['Creates a mutable variable', 'Creates a block-scoped constant', 'Creates a global variable', 'Creates a hoisted variable'],
-      correct: 1,
-      explanation: 'const creates a block-scoped, read-only named constant. The value cannot be reassigned.'
-    },
-    {
-      question: 'What is a closure in JavaScript?',
-      options: ['A way to close browser tabs', 'A function with access to its outer scope', 'A method to close database connections', 'A type of loop'],
-      correct: 1,
-      explanation: 'A closure is a function that has access to variables from its outer (enclosing) function scope even after the outer function has returned.'
-    },
-    {
-      question: 'Which operator is used for strict equality comparison?',
-      options: ['==', '===', '!=', '!=='],
-      correct: 1,
-      explanation: '=== (strict equality) compares both value and type, while == (loose equality) performs type coercion.'
-    },
-  ],
-  react: [
-    {
-      question: 'Which hook is used for side effects in React?',
-      options: ['useState', 'useEffect', 'useContext', 'useReducer'],
-      correct: 1,
-      explanation: 'useEffect is the React hook designed for handling side effects like data fetching, subscriptions, or DOM manipulation.'
-    },
-    {
-      question: 'What is the virtual DOM?',
-      options: ['A browser API', 'A lightweight copy of the actual DOM', 'A CSS framework', 'A database'],
-      correct: 1,
-      explanation: 'The virtual DOM is a lightweight JavaScript representation of the actual DOM that React uses for efficient updates.'
-    },
-    {
-      question: 'How do you pass data from parent to child component?',
-      options: ['Using state', 'Using props', 'Using context', 'Using refs'],
-      correct: 1,
-      explanation: 'Props (short for properties) are used to pass data from parent components to child components in React.'
-    },
-    {
-      question: 'What hook would you use for complex state logic?',
-      options: ['useState', 'useEffect', 'useReducer', 'useMemo'],
-      correct: 2,
-      explanation: 'useReducer is preferred when you have complex state logic involving multiple sub-values or when the next state depends on the previous one.'
-    },
-    {
-      question: 'What is JSX?',
-      options: ['A database query language', 'JavaScript XML syntax extension', 'A CSS preprocessor', 'A testing framework'],
-      correct: 1,
-      explanation: 'JSX is a syntax extension for JavaScript that lets you write HTML-like markup inside JavaScript files.'
-    },
-  ],
-  typescript: [
-    {
-      question: 'What is TypeScript?',
-      options: ['A new programming language', 'A typed superset of JavaScript', 'A JavaScript framework', 'A CSS preprocessor'],
-      correct: 1,
-      explanation: 'TypeScript is a typed superset of JavaScript that compiles to plain JavaScript.'
-    },
-    {
-      question: 'Which keyword is used to define an interface?',
-      options: ['class', 'type', 'interface', 'struct'],
-      correct: 2,
-      explanation: 'The interface keyword is used to define the structure of an object in TypeScript.'
-    },
-    {
-      question: 'What does the "any" type represent?',
-      options: ['Any number', 'Any string', 'Any value of any type', 'Any array'],
-      correct: 2,
-      explanation: 'The any type allows a variable to hold any value, essentially opting out of type checking.'
-    },
-    {
-      question: 'How do you make a property optional in an interface?',
-      options: ['Using !', 'Using ?', 'Using *', 'Using @'],
-      correct: 1,
-      explanation: 'The ? symbol after a property name makes it optional in TypeScript interfaces.'
-    },
-    {
-      question: 'What is a generic in TypeScript?',
-      options: ['A default value', 'A type that works with multiple types', 'A global variable', 'A constant'],
-      correct: 1,
-      explanation: 'Generics allow you to create reusable components that work with multiple types rather than a single one.'
-    },
-  ],
-};
-
-// Fallback questions
-const defaultQuestions = [
-  {
-    question: 'What is the purpose of version control systems?',
-    options: ['To track changes in code', 'To compile code', 'To run tests', 'To deploy applications'],
-    correct: 0,
-    explanation: 'Version control systems like Git help track changes in code over time, enabling collaboration and history management.'
-  },
-  {
-    question: 'What does API stand for?',
-    options: ['Application Programming Interface', 'Advanced Protocol Integration', 'Automated Process Interface', 'Application Protocol Integration'],
-    correct: 0,
-    explanation: 'API stands for Application Programming Interface - a set of protocols for building and integrating application software.'
-  },
-  {
-    question: 'What is the main purpose of a database?',
-    options: ['To style websites', 'To store and retrieve data', 'To compile code', 'To host websites'],
-    correct: 1,
-    explanation: 'Databases are designed to store, organize, and retrieve data efficiently.'
-  },
-];
-
 type QuizState = 'setup' | 'playing' | 'result';
 
 export default function Quiz() {
+  const { t } = useLanguage();
+  const navigate = useNavigate();
   const [quizState, setQuizState] = useState<QuizState>('setup');
-  const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
+
   const [selectedDifficulty, setSelectedDifficulty] = useState<string | null>(null);
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
@@ -196,8 +72,18 @@ export default function Quiz() {
         const difficulty = selectedDifficulty || 'medium';
         const data = await quizAPI.generateFromPdf(pdfFile, difficulty);
         
-        console.log('📊 Quiz response:', data);
+        console.log('📊 Full Quiz response received:', data);
         console.log('🔍 Quiz data type:', typeof data.quiz, 'Is array?', Array.isArray(data.quiz));
+        console.log('📚 Learning path included:', data.learning_path ? 'YES' : 'NO');
+        if (data.learning_path) {
+          console.log('📚 Learning Path structure:', {
+            has_overall_progress: !!data.learning_path.overall_progress,
+            steps_count: data.learning_path.steps?.length || 0,
+            total_steps: data.learning_path.overall_progress?.total_steps,
+            completed_steps: data.learning_path.overall_progress?.completed_steps,
+            xp_earned: data.learning_path.overall_progress?.xp_earned
+          });
+        }
         
         if (!data.quiz) {
             throw new Error("No quiz data received from backend.");
@@ -225,6 +111,17 @@ export default function Quiz() {
             throw new Error(`Invalid question format. Missing answer options.`);
         }
 
+        // Store learning path if included in response (can be null if Gemini failed)
+        if (data.learning_path) {
+          console.log('💾 Storing learning path in localStorage with key "learningPath"');
+          localStorage.setItem('learningPath', JSON.stringify(data.learning_path));
+          console.log('✅ Learning path saved successfully');
+          console.log('📖 You can now navigate to /learning-path to see your personalized learning path');
+        } else {
+          console.warn('⚠️ No learning path in response - Gemini may have failed to generate it');
+          console.warn('   Learning Path page will show the "Get Started" state');
+        }
+
         setQuestions(data.quiz);
         setQuizState('playing');
         setCurrentQuestion(0);
@@ -241,11 +138,20 @@ export default function Quiz() {
         });
       } catch (error: any) {
         console.error('Quiz generation error:', error);
+        console.error('Error response:', error.response);
         
         let errorMessage = "Could not generate AI quiz from the uploaded PDF.";
+        let errorDetails = '';
         
-        if (error.message?.includes('Failed to fetch')) {
-          errorMessage = "Backend server is not responding. Make sure the server is running on http://localhost:5000";
+        // Check if error response has backend details
+        if (error.response?.data) {
+          const backendError = error.response.data;
+          if (backendError.error === 'Backend Disconnected') {
+            errorMessage = `❌ ${backendError.message}`;
+            errorDetails = `\n\n📍 Reason: ${backendError.reason}\n\nTroubleshooting:\n${backendError.troubleshooting?.join('\n') || ''}`;
+          }
+        } else if (error.message?.includes('Failed to fetch')) {
+          errorMessage = "❌ Backend server is not responding. Make sure the server is running on http://localhost:5000";
         } else if (error.message?.includes('quota') || error.message?.includes('429')) {
           errorMessage = "API quota exceeded. Please try again in a few minutes.";
         } else if (error.message?.includes('not an array')) {
@@ -254,7 +160,7 @@ export default function Quiz() {
           errorMessage = error.message;
         }
         
-        setQuizError(errorMessage);
+        setQuizError(errorMessage + errorDetails);
         
         toast({
           title: "Quiz Generation Failed",
@@ -264,18 +170,12 @@ export default function Quiz() {
       } finally {
         setIsGenerating(false);
       }
-    } else if (selectedTopic && selectedDifficulty) {
-      // Get questions for selected topic or use defaults
-      const topicQuestions = questionBank[selectedTopic] || defaultQuestions;
-      // Shuffle and select 5 questions
-      const shuffled = [...topicQuestions].sort(() => Math.random() - 0.5);
-      setQuestions(shuffled.slice(0, 5));
-
-      setQuizState('playing');
-      setCurrentQuestion(0);
-      setScore(0);
-      setAnswers([]);
-      setTimeElapsed(0);
+    } else {
+      toast({
+        title: "No PDF Selected",
+        description: "Please upload a PDF file to generate questions.",
+        variant: "destructive",
+      });
     }
   };
 
@@ -334,8 +234,8 @@ export default function Quiz() {
       // Submit quiz results to backend
       const difficulty = difficulties.find(d => d.id === selectedDifficulty);
       const result = await progressAPI.recordQuiz({
-        quizId: `${selectedTopic}-${Date.now()}`,
-        topic: selectedTopic || 'general',
+        quizId: `quiz-${Date.now()}`,
+        topic: 'pdf-generated',
         score: score,
         totalQuestions: questions.length
       });
@@ -354,7 +254,6 @@ export default function Quiz() {
 
   const resetQuiz = () => {
     setQuizState('setup');
-    setSelectedTopic(null);
     setSelectedDifficulty(null);
     setPdfFile(null);
     setCurrentQuestion(0);
@@ -413,10 +312,10 @@ export default function Quiz() {
                     <Brain className="w-10 h-10 text-primary-foreground" />
                   </motion.div>
                   <h1 className="font-display text-4xl md:text-5xl font-bold mb-4">
-                    Start Your <span className="gradient-text">Quiz</span>
+                    {t('startQuiz')} <span className="gradient-text">Quiz</span>
                   </h1>
                   <p className="text-muted-foreground text-lg">
-                    Select a topic and difficulty to test your knowledge
+                    {t('selectTopic')}
                   </p>
                 </div>
 
@@ -424,7 +323,7 @@ export default function Quiz() {
                 <div className="mb-8">
                   <h2 className="font-display text-xl font-semibold mb-4 flex items-center gap-2">
                     <FileText className="w-5 h-5 text-primary" />
-                    Upload from Material
+                    {t('uploadMaterial')}
                   </h2>
                   <div className={`glass-card p-8 border-2 border-dashed transition-all text-center ${pdfFile ? 'border-primary bg-primary/5' : 'border-white/10 hover:border-primary/50'}`}>
                     <input 
@@ -434,7 +333,6 @@ export default function Quiz() {
                         const file = e.target.files?.[0];
                         if (file) {
                             setPdfFile(file);
-                            setSelectedTopic(null);
                         }
                       }}
                       className="hidden" 
@@ -465,48 +363,11 @@ export default function Quiz() {
                     <div className="flex-1 h-px bg-white/10"></div>
                 </div>
 
-                {/* Topic Selection */}
-                <div className={`mb-10 transition-opacity ${pdfFile ? 'opacity-30 pointer-events-none' : 'opacity-100'}`}>
-                  <h2 className="font-display text-xl font-semibold mb-4 flex items-center gap-2">
-                    <Target className="w-5 h-5 text-primary" />
-                    Choose a Topic
-                  </h2>
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                    {topics.map((topic, index) => (
-                      <motion.button
-                        key={topic.id}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: index * 0.05 }}
-                        whileHover={{ scale: 1.03, y: -5 }}
-                        whileTap={{ scale: 0.98 }}
-                        onClick={() => setSelectedTopic(topic.id)}
-                        className={`glass-card p-6 text-left transition-all relative overflow-hidden ${selectedTopic === topic.id
-                            ? 'border-2 border-primary bg-primary/10'
-                            : 'hover:bg-white/10'
-                          }`}
-                      >
-                        {selectedTopic === topic.id && (
-                          <motion.div
-                            layoutId="topic-selected"
-                            className="absolute inset-0 bg-primary/10"
-                          />
-                        )}
-                        <div className="relative z-10">
-                          <span className="text-4xl mb-3 block">{topic.icon}</span>
-                          <h3 className="font-semibold mb-1">{topic.name}</h3>
-                          <p className="text-xs text-muted-foreground">{topic.questions} questions</p>
-                        </div>
-                      </motion.button>
-                    ))}
-                  </div>
-                </div>
-
                 {/* Difficulty Selection */}
                 <div className="mb-10">
                   <h2 className="font-display text-xl font-semibold mb-4 flex items-center gap-2">
                     <Zap className="w-5 h-5 text-warning" />
-                    Select Difficulty
+                    {t('selectDifficulty')}
                   </h2>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {difficulties.map((diff, index) => (
@@ -547,7 +408,7 @@ export default function Quiz() {
                     variant="hero"
                     size="xl"
                     onClick={startQuiz}
-                    disabled={isGenerating || (!pdfFile && (!selectedTopic || !selectedDifficulty))}
+                    disabled={isGenerating || !pdfFile}
                     className="group text-lg px-10 py-6 h-auto"
                   >
                     {isGenerating ? (
@@ -576,8 +437,10 @@ export default function Quiz() {
                 exit={{ opacity: 0, y: 20 }}
                 className="mb-8 p-6 bg-destructive/10 border border-destructive/30 rounded-xl"
               >
-                <h3 className="font-semibold text-destructive mb-2">❌ Quiz Generation Failed</h3>
-                <p className="text-sm text-destructive/90 mb-4">{quizError}</p>
+                <h3 className="font-semibold text-destructive mb-3">❌ Quiz Generation Failed</h3>
+                <div className="text-sm text-destructive/90 mb-4 whitespace-pre-wrap font-mono">
+                  {quizError}
+                </div>
                 <Button 
                   variant="outline" 
                   size="sm"
@@ -691,8 +554,18 @@ export default function Quiz() {
                     >
                       <div className="flex items-start gap-3">
                         <Sparkles className="w-5 h-5 text-primary mt-0.5" />
-                        <div>
-                          <h4 className="font-semibold mb-2">AI Explanation</h4>
+                        <div className="flex-1">
+                          <h4 className="font-semibold mb-3">AI Explanation</h4>
+                          
+                          {/* Show correct answer if user selected wrong answer */}
+                          {selectedAnswer !== questions[currentQuestion].correct && (
+                            <div className="mb-4 p-3 bg-success/15 border border-success/30 rounded-lg">
+                              <p className="text-sm text-success font-medium">
+                                ✅ Correct Answer: {String.fromCharCode(65 + questions[currentQuestion].correct)} - {questions[currentQuestion].options[questions[currentQuestion].correct]}
+                              </p>
+                            </div>
+                          )}
+                          
                           <p className="text-muted-foreground text-sm">
                             {questions[currentQuestion].explanation}
                           </p>
@@ -833,7 +706,7 @@ export default function Quiz() {
 
                   {/* Actions */}
                   <motion.div
-                    className="flex flex-col sm:flex-row gap-4 justify-center"
+                    className="flex flex-col sm:flex-row gap-4 justify-center flex-wrap"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     transition={{ delay: 0.8 }}
@@ -845,6 +718,10 @@ export default function Quiz() {
                     <Button variant="glass" size="lg" onClick={() => { setQuizState('playing'); setCurrentQuestion(0); setSelectedAnswer(null); setShowAnswer(false); setScore(0); setAnswers([]); setTimeElapsed(0); }} className="gap-2">
                       <RotateCcw className="w-4 h-4" />
                       Retry This Quiz
+                    </Button>
+                    <Button variant="secondary" size="lg" onClick={() => navigate('/learning-path')} className="gap-2 bg-gradient-to-r from-primary/20 to-accent/20 hover:from-primary/30 hover:to-accent/30 border border-primary/30">
+                      <Target className="w-4 h-4" />
+                      Check Learning Path
                     </Button>
                   </motion.div>
 

@@ -15,7 +15,7 @@ REM Check prerequisites
 echo [1/3] Checking prerequisites...
 echo ✓ Node.js and npm
 echo ✓ MongoDB on localhost:27017
-echo ✓ Flask/Qwen on https://untidy-carload-freebie.ngrok-free.dev
+echo ✓ Flask/Qwen on Kaggle Notebook (Check Kaggle for ngrok URL)
 
 REM Start Backend in new window
 echo.
@@ -42,7 +42,7 @@ echo ======================================
 echo.
 echo 📍 Frontend:    http://localhost:8080
 echo 📍 Backend:     http://localhost:5000
-echo 📍 Qwen API:    https://untidy-carload-freebie.ngrok-free.dev
+echo 📍 Qwen API:    Check .env for FLASK_API_URL (from Kaggle Notebook)
 echo.
 echo 💡 To stop: Close all terminal windows
 echo 💡 Check browser at http://localhost:8080

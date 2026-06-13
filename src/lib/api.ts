@@ -1,6 +1,7 @@
 import { DEMO_MODE, DEMO_USERS, DEMO_NOTES, DEMO_CHATS, getDemoStats, DEMO_PROGRESS } from './demo-data';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+// Force use of local backend for auth/database - ngrok is only for Flask AI endpoints
+const API_URL = 'http://localhost:5000/api';
 
 // Get token from localStorage
 const getToken = () => localStorage.getItem('token');
@@ -121,6 +122,13 @@ export const authAPI = {
 
     getMe: async (): Promise<User> => {
         return await apiRequest<User>('/auth/me');
+    },
+
+    changePassword: async (currentPassword: string, newPassword: string): Promise<{ message: string }> => {
+        return await apiRequest<{ message: string }>('/auth/change-password', {
+            method: 'PUT',
+            body: JSON.stringify({ currentPassword, newPassword }),
+        });
     },
 };
 
@@ -328,8 +336,9 @@ export const quizAPI = {
     /**
      * Generate quiz from PDF using Qwen-Universal-Teacher
      * Sends to Express backend which forwards to Flask
+     * Also includes learning_path data when available
      */
-    generateFromPdf: async (pdfFile: File, difficulty: string, history?: string): Promise<{ quiz: any[] }> => {
+    generateFromPdf: async (pdfFile: File, difficulty: string, history?: string): Promise<{ quiz: any[]; learning_path?: any; source?: string; model?: string }> => {
         const formData = new FormData();
         formData.append('pdf', pdfFile);
         formData.append('tier', difficulty);
@@ -359,6 +368,7 @@ export const quizAPI = {
 
             console.log('✅ Qwen backend generated quiz successfully!');
             console.log(`Model: ${data.model || 'Qwen-Universal-Teacher-v1'}`);
+            console.log('📚 Learning path included:', data.learning_path ? 'yes' : 'no');
             return data;
         } catch (error: any) {
             console.error('❌ Quiz Generation Error:', error.message);

@@ -1,8 +1,8 @@
 # LearnBotX Ngrok Setup Verification ✅
 
-## Status: VERIFIED & RUNNING
+## Status: KAGGLE NOTEBOOK BACKEND ACTIVE
 
-### 1. Backend Server Status
+### 1. Express Backend Server
 ✅ **Running on:** http://localhost:5000
 - Express server initialized successfully
 - All API routes available:
@@ -18,10 +18,10 @@
 - Database: learnbotx
 - Status: Active and ready
 
-### 3. Flask ngrok Configuration
-✅ **Flask API URL:** `https://untried-unexpectingly-evelia.ngrok-free.dev`
+### 3. Flask Backend (Kaggle Notebook) Configuration
+✅ **Flask API URL:** `https://untidy-carload-freebie.ngrok-free.dev`
 - Location: `server/.env` (FLASK_API_URL)
-- Quiz endpoint: `https://untried-unexpectingly-evelia.ngrok-free.dev/api/generate-quiz`
+- Quiz endpoint: `https://untidy-carload-freebie.ngrok-free.dev/generate`
 
 ### 4. Frontend API Configuration
 ✅ **Frontend API URL:** `http://localhost:5000/api`
@@ -38,9 +38,9 @@ POST /api/quiz/generate-from-pdf (Express Backend)
 Reads FLASK_API_URL from environment
           ↓
 Forwards PDF to Flask via ngrok:
-https://untried-unexpectingly-evelia.ngrok-free.dev/api/generate-quiz
+https://untidy-carload-freebie.ngrok-free.dev/generate
           ↓
-Flask processes PDF with Colab integration
+Flask processes PDF with Kaggle Notebook integration
           ↓
 Returns quiz JSON format with questions, options, correct answers, explanations
           ↓
@@ -60,39 +60,47 @@ Returns to Frontend as standardized quiz
 ## Next Steps
 
 ### To Test Quiz Generation:
-1. Start the frontend: `npm run dev`
-2. Navigate to the Quiz section
-3. Upload a PDF file
-4. System will:
+1. Start the Flask backend in your Kaggle Notebook
+2. Copy the ngrok URL from Kaggle output
+3. Update `.env` FLASK_API_URL if the URL changes
+4. Start the Express backend: `cd server && npm start`
+5. Start the frontend: `npm run dev`
+6. Navigate to the Quiz section
+7. Upload a PDF file
+8. System will:
    - Send to Flask backend via ngrok
-   - Generate quiz using Colab
+   - Generate quiz using Kaggle Notebook
    - Display results in the UI
 
 ### Environment Variables Summary
 ```
-Server (.env):
+Server (server/.env):
   MONGODB_URI=mongodb://localhost:27017/learnbotx
   JWT_SECRET=learnbotx-super-secret-jwt-key-2024
   GEMINI_API_KEY=AIzaSyCFOPZ2Qdf77S-Bk8gVLcNxXkrKcardJng
   PORT=5000
-  FLASK_API_URL=https://untried-unexpectingly-evelia.ngrok-free.dev
+  FLASK_API_URL=https://untidy-carload-freebie.ngrok-free.dev
 
 Frontend (.env):
   VITE_API_URL=http://localhost:5000/api
+  VITE_FLASK_API_URL=https://untidy-carload-freebie.ngrok-free.dev
 ```
 
 ## Important Notes
-- ⚠️ Make sure Flask backend is running on the ngrok URL
-- ⚠️ Flask backend must have `/api/generate-quiz` endpoint available
+- ⚠️ Make sure Flask backend is running in your Kaggle Notebook
+- ⚠️ Flask backend must have `/generate` endpoint available
 - ⚠️ Ensure CORS is properly configured on Flask to accept requests from localhost:5000
+- ⚠️ Copy the ngrok URL from Kaggle output and update the .env file if it changes
 
 ## Troubleshooting
 If quiz generation fails:
-1. Check Backend logs for connection errors
-2. Verify Flask endpoint is accessible at the ngrok URL
-3. System will automatically fallback to Gemini API
-4. Check browser console for detailed error messages
+1. Check Express Backend logs for connection errors
+2. Verify Flask endpoint is accessible at the ngrok URL from Kaggle Notebook
+3. Confirm ngrok URL is correctly set in `.env` file
+4. Check Kaggle Notebook Flask logs for any errors
+5. System will automatically fallback to Gemini API if Flask fails
+6. Check browser console for detailed error messages
 
 ---
-**Setup verified on:** April 19, 2026
-**Configuration:** Complete ✅
+**Updated for:** Kaggle Notebook Backend
+**Configuration:** Active ✅

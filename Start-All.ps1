@@ -42,7 +42,7 @@ Write-Host "======================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "📍 Frontend:    http://localhost:8080" -ForegroundColor Yellow
 Write-Host "📍 Backend:     http://localhost:5000" -ForegroundColor Yellow
-Write-Host "📍 Qwen API:    https://untidy-carload-freebie.ngrok-free.dev" -ForegroundColor Yellow
+Write-Host "📍 Qwen API:    Check .env for FLASK_API_URL (from Kaggle Notebook)" -ForegroundColor Yellow
 Write-Host ""
 Write-Host "✅ Ready to use!" -ForegroundColor Green
 Write-Host ""
