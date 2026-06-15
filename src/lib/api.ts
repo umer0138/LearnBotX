@@ -9,49 +9,125 @@ const getToken = () => localStorage.getItem('token');
 // Check if we should use demo mode (backend unreachable or DEMO_MODE is true)
 let useDemoMode = DEMO_MODE;
 
+// Track backend connectivity for recovery
+let backendConnectionFailed = false;
+let backendRetryCount = 0;
+
+// Export function to check/reset backend status
+export function resetBackendConnection() {
+    backendConnectionFailed = false;
+    backendRetryCount = 0;
+    useDemoMode = DEMO_MODE;
+}
+
+export function getBackendStatus() {
+    return {
+        isFailed: backendConnectionFailed,
+        retryCount: backendRetryCount,
+        useDemoMode: useDemoMode,
+    };
+}
+
+// Retry logic with exponential backoff (only for auth requests)
+async function retryableApiRequest<T>(
+    endpoint: string,
+    options: RequestInit = {},
+    isAuthRequest: boolean = false,
+    retries: number = 3
+): Promise<T> {
+    let lastError: any;
+    
+    for (let attempt = 0; attempt < retries; attempt++) {
+        try {
+            const token = getToken();
+            const headers: HeadersInit = {
+                'Content-Type': 'application/json',
+                ...(token && { Authorization: `Bearer ${token}` }),
+                ...options.headers,
+            };
+
+            const response = await fetch(`${API_URL}${endpoint}`, {
+                ...options,
+                headers,
+                signal: AbortSignal.timeout(10000), // 10 second timeout
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || 'Something went wrong');
+            }
+
+            // Success! Reset failure state
+            if (backendConnectionFailed) {
+                console.log('✅ Backend connection restored!');
+                backendConnectionFailed = false;
+                backendRetryCount = 0;
+            }
+
+            return data;
+        } catch (error: any) {
+            lastError = error;
+            const isNetworkError = error.message === 'Failed to fetch' || error.name === 'TypeError' || error.name === 'AbortError';
+            
+            if (isNetworkError && isAuthRequest && attempt < retries - 1) {
+                // For auth requests, retry with exponential backoff
+                const delay = Math.min(1000 * Math.pow(2, attempt), 5000); // Max 5 seconds
+                console.warn(`⚠️ Auth request failed, retrying in ${delay}ms... (attempt ${attempt + 1}/${retries})`);
+                await new Promise(resolve => setTimeout(resolve, delay));
+                continue;
+            } else if (isNetworkError) {
+                backendConnectionFailed = true;
+                backendRetryCount = attempt + 1;
+                
+                if (isAuthRequest) {
+                    throw new Error('Backend is currently unavailable. Please check if the server is running on http://localhost:5000');
+                } else {
+                    throw new Error('DEMO_MODE');
+                }
+            }
+            
+            throw error;
+        }
+    }
+    
+    throw lastError;
+}
+
 // API request helper with fallback to demo mode
 async function apiRequest<T>(
     endpoint: string,
-    options: RequestInit = {}
+    options: RequestInit = {},
+    forceRetry: boolean = false
 ): Promise<T> {
+    const isAuthRequest = endpoint.startsWith('/auth');
+    
+    // For auth requests during backend failure, allow retry
+    if (forceRetry && isAuthRequest) {
+        resetBackendConnection();
+    }
+
     // If in demo mode, don't even try the API
-    if (useDemoMode) {
+    if (useDemoMode && !isAuthRequest) {
         throw new Error('DEMO_MODE');
     }
 
-    const token = getToken();
-
-    const headers: HeadersInit = {
-        'Content-Type': 'application/json',
-        ...(token && { Authorization: `Bearer ${token}` }),
-        ...options.headers,
-    };
-
     try {
-        const response = await fetch(`${API_URL}${endpoint}`, {
-            ...options,
-            headers,
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.message || 'Something went wrong');
+        // Use retryable logic for auth requests, standard for others
+        if (isAuthRequest) {
+            return await retryableApiRequest<T>(endpoint, options, true, 3);
+        } else {
+            return await retryableApiRequest<T>(endpoint, options, false, 1);
         }
-
-        return data;
     } catch (error: any) {
-        // If network error and NOT in demo mode, handle it
-        if (error.message === 'Failed to fetch' || error.name === 'TypeError') {
-            // Only switch to demo mode if NOT an auth request
-            const isAuthRequest = endpoint.startsWith('/auth');
+        if (error.message === 'Failed to fetch' || error.name === 'TypeError' || error.message.includes('unavailable')) {
             if (!isAuthRequest && !useDemoMode) {
                 console.warn('⚠️ Backend unreachable, switching to demo mode for non-auth requests');
                 useDemoMode = true;
             }
             
             if (isAuthRequest) {
-                throw new Error('Connection to authentication server failed. Please ensure the backend is running.');
+                throw error;
             }
             
             throw new Error('DEMO_MODE');
@@ -118,6 +194,14 @@ export const authAPI = {
             method: 'POST',
             body: JSON.stringify(credentials),
         });
+    },
+
+    // Retry login with backend connection reset (for when backend comes back online)
+    loginWithRetry: async (credentials: { email: string; password: string }): Promise<AuthResponse> => {
+        return await apiRequest<AuthResponse>('/auth/login', {
+            method: 'POST',
+            body: JSON.stringify(credentials),
+        }, true); // forceRetry = true
     },
 
     getMe: async (): Promise<User> => {

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Navbar } from '@/components/layout/Navbar';
+import { LearningPathSidebar } from '@/components/LearningPathSidebar';
 import {
   Send,
   Sparkles,
@@ -47,6 +48,8 @@ export default function Chat() {
   const navigate = useNavigate();
   const [learningTopic, setLearningTopic] = useState(location.state?.topic || null);
   const [learningStepNumber, setLearningStepNumber] = useState(location.state?.stepNumber || null);
+  const [learningPath, setLearningPath] = useState<any>(location.state?.learningPath || null);
+  const [showSidebar, setShowSidebar] = useState(location.state?.learningPath ? true : false);
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -56,6 +59,22 @@ export default function Chat() {
   const [chatHistory, setChatHistory] = useState<Array<{ _id: string; title: string; updatedAt: string }>>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
+
+  // Fallback: Try to get learning path from localStorage if not in state
+  useEffect(() => {
+    if (!learningPath) {
+      const storedPath = localStorage.getItem('learningPath');
+      if (storedPath) {
+        try {
+          const pathData = JSON.parse(storedPath);
+          setLearningPath(pathData);
+          setShowSidebar(true);
+        } catch (e) {
+          console.error('Failed to parse learning path from localStorage', e);
+        }
+      }
+    }
+  }, [learningPath]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -68,8 +87,50 @@ export default function Chat() {
   // Load chat history on mount
   useEffect(() => {
     loadChatHistory();
-    // Use proper initial message if learning topic is present
-    if (learningTopic) {
+    
+    // Priority 1: If coming from learning path with actual questions in modules
+    if (learningPath && learningPath.steps && learningPath.steps.length > 0) {
+      // Collect all questions from all modules
+      let allQuestions: any[] = [];
+      learningPath.steps.forEach((step: any) => {
+        if (step.questions && Array.isArray(step.questions)) {
+          allQuestions = allQuestions.concat(step.questions);
+        }
+      });
+
+      // If we found actual questions in modules, display them
+      if (allQuestions.length > 0) {
+        const questionsText = allQuestions
+          .map((q: any) => {
+            const optionsText = q.options
+              .map((opt: string, i: number) => `${String.fromCharCode(65 + i)}) ${opt}`)
+              .join('\n');
+            return `**Question ${q.question_number || allQuestions.indexOf(q) + 1}:**\n${q.question}\n\nOptions:\n${optionsText}\n\n📌 **Correct Answer:** ${String.fromCharCode(65 + (q.correct_answer || 0))}`;
+          })
+          .join('\n\n---\n\n');
+
+        setMessages([{
+          id: '1',
+          role: 'assistant',
+          content: `Welcome to the AI Tutor! 🚀\n\nHere are your quiz questions from the learning modules:\n\n${questionsText}\n\n---\n\nI'm ready to help you understand these questions in detail. Which question would you like to explore first? I can explain concepts, discuss alternatives, and help you master the material!`,
+          timestamp: new Date(),
+        }]);
+      } else {
+        // Fallback: Learning path without questions in modules
+        const quizQuestionsText = learningPath.steps
+          .slice(0, 2)
+          .map((step: any) => `**Module ${step.step_number}: ${step.title}**\n${step.description}`)
+          .join('\n\n---\n\n');
+
+        setMessages([{
+          id: '1',
+          role: 'assistant',
+          content: `Welcome to the AI Tutor! 🚀\n\nHere are your learning modules:\n\n${quizQuestionsText}\n\n---\n\nWhich module would you like to focus on?`,
+          timestamp: new Date(),
+        }]);
+      }
+    } else if (learningTopic) {
+      // Use proper initial message if learning topic is present
       setMessages([{
         id: '1',
         role: 'assistant',
@@ -79,7 +140,7 @@ export default function Chat() {
     } else {
       setMessages([defaultMessage]);
     }
-  }, [learningTopic]);
+  }, [learningTopic, learningPath]);
 
   const loadChatHistory = async () => {
     try {
@@ -340,214 +401,226 @@ export default function Chat() {
       <Navbar />
 
       <main className="flex-1 pt-20 pb-4 flex flex-col">
-        <div className="container mx-auto px-4 flex-1 flex flex-col max-w-4xl">
-          {/* Header */}
-          <div className="py-4 flex items-center justify-between flex-wrap gap-4">
-            <div className="flex items-center gap-3">
-              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass-card">
-                <Sparkles className="w-4 h-4 text-primary" />
-                <span className="text-sm font-medium">AI Tutor</span>
+        <div className="container mx-auto px-4 flex-1 flex flex-col lg:flex-row gap-6 max-w-7xl">
+          {/* Chat Section */}
+          <div className="flex-1 flex flex-col">
+            {/* Header */}
+            <div className="py-4 flex items-center justify-between flex-wrap gap-4">
+              <div className="flex items-center gap-3">
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass-card">
+                  <Sparkles className="w-4 h-4 text-primary" />
+                  <span className="text-sm font-medium">AI Tutor</span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {learningStepNumber && (
+                  <Button 
+                    onClick={markModuleComplete} 
+                    className="bg-success hover:bg-success/90 text-primary-foreground gap-2 shrink-0 border border-success"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    Mark Module Complete
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={saveToNotes}
+                  className="gap-2"
+                  title="Save this conversation to Notes"
+                >
+                  <Save className="w-4 h-4" />
+                  Save to Notes
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={startNewChat}
+                  className="gap-2"
+                >
+                  <Plus className="w-4 h-4" />
+                  New Chat
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowHistory(!showHistory)}
+                  className="gap-2"
+                >
+                  <History className="w-4 h-4" />
+                  History
+                </Button>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {learningStepNumber && (
-                <Button 
-                  onClick={markModuleComplete} 
-                  className="bg-success hover:bg-success/90 text-primary-foreground gap-2 shrink-0 border border-success"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  Mark Module Complete
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={saveToNotes}
-                className="gap-2"
-                title="Save this conversation to Notes"
-              >
-                <Save className="w-4 h-4" />
-                Save to Notes
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={startNewChat}
-                className="gap-2"
-              >
-                <Plus className="w-4 h-4" />
-                New Chat
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowHistory(!showHistory)}
-                className="gap-2"
-              >
-                <History className="w-4 h-4" />
-                History
-              </Button>
-            </div>
-          </div>
-
-          {/* Chat History Sidebar */}
-          <AnimatePresence>
-            {showHistory && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                className="glass-card p-4 mb-4 overflow-hidden"
-              >
-                <h3 className="font-semibold mb-3">Recent Conversations</h3>
-                {chatHistory.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No previous conversations</p>
-                ) : (
-                  <div className="space-y-2 max-h-48 overflow-y-auto">
-                    {chatHistory.map((chat) => (
-                      <div
-                        key={chat._id}
-                        className="flex items-center justify-between p-2 rounded-lg hover:bg-white/5 cursor-pointer group"
-                        onClick={() => loadChat(chat._id)}
-                      >
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm truncate">{chat.title}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {new Date(chat.updatedAt).toLocaleDateString()}
-                          </p>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="opacity-0 group-hover:opacity-100 transition-opacity"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            deleteChat(chat._id);
-                          }}
-                        >
-                          <Trash2 className="w-4 h-4 text-destructive" />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* Messages */}
-          <div className="flex-1 overflow-y-auto space-y-4 mb-4 pr-2">
-            <AnimatePresence initial={false}>
-              {messages.map((message) => (
+            {/* Chat History Sidebar */}
+            <AnimatePresence>
+              {showHistory && (
                 <motion.div
-                  key={message.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -20 }}
-                  className={`flex gap-3 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="glass-card p-4 mb-4 overflow-hidden"
                 >
-                  {message.role === 'assistant' && (
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center flex-shrink-0">
-                      <Sparkles className="w-5 h-5 text-primary-foreground" />
-                    </div>
-                  )}
-
-                  <div className={`max-w-[80%] ${message.role === 'user' ? 'order-1' : ''}`}>
-                    <div className={`rounded-2xl p-4 ${message.role === 'user'
-                        ? 'bg-primary text-primary-foreground rounded-br-md'
-                        : 'glass-card rounded-bl-md'
-                      }`}>
-                      <div className="text-sm leading-relaxed">
-                        {formatContent(message.content)}
-                      </div>
-                    </div>
-                    <span className={`text-xs text-muted-foreground mt-1 block ${message.role === 'user' ? 'text-right' : ''
-                      }`}>
-                      {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </div>
-
-                  {message.role === 'user' && (
-                    <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center flex-shrink-0">
-                      <User className="w-5 h-5" />
+                  <h3 className="font-semibold mb-3">Recent Conversations</h3>
+                  {chatHistory.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No previous conversations</p>
+                  ) : (
+                    <div className="space-y-2 max-h-48 overflow-y-auto">
+                      {chatHistory.map((chat) => (
+                        <div
+                          key={chat._id}
+                          className="flex items-center justify-between p-2 rounded-lg hover:bg-white/5 cursor-pointer group"
+                          onClick={() => loadChat(chat._id)}
+                        >
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm truncate">{chat.title}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {new Date(chat.updatedAt).toLocaleDateString()}
+                            </p>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="opacity-0 group-hover:opacity-100 transition-opacity"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              deleteChat(chat._id);
+                            }}
+                          >
+                            <Trash2 className="w-4 h-4 text-destructive" />
+                          </Button>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </motion.div>
-              ))}
+              )}
             </AnimatePresence>
 
-            {/* Loading indicator */}
-            {isLoading && (
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="flex gap-3"
-              >
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center">
-                  <Sparkles className="w-5 h-5 text-primary-foreground" />
-                </div>
-                <div className="glass-card rounded-2xl rounded-bl-md p-4">
-                  <div className="flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                    <span className="text-sm text-muted-foreground">Thinking...</span>
+            {/* Messages */}
+            <div className="flex-1 overflow-y-auto space-y-4 mb-4 pr-2">
+              <AnimatePresence initial={false}>
+                {messages.map((message) => (
+                  <motion.div
+                    key={message.id}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -20 }}
+                    className={`flex gap-3 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  >
+                    {message.role === 'assistant' && (
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center flex-shrink-0">
+                        <Sparkles className="w-5 h-5 text-primary-foreground" />
+                      </div>
+                    )}
+
+                    <div className={`max-w-[80%] ${message.role === 'user' ? 'order-1' : ''}`}>
+                      <div className={`rounded-2xl p-4 ${message.role === 'user'
+                          ? 'bg-primary text-primary-foreground rounded-br-md'
+                          : 'glass-card rounded-bl-md'
+                        }`}>
+                        <div className="text-sm leading-relaxed">
+                          {formatContent(message.content)}
+                        </div>
+                      </div>
+                      <span className={`text-xs text-muted-foreground mt-1 block ${message.role === 'user' ? 'text-right' : ''
+                        }`}>
+                        {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+
+                    {message.role === 'user' && (
+                      <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center flex-shrink-0">
+                        <User className="w-5 h-5" />
+                      </div>
+                    )}
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+
+              {/* Loading indicator */}
+              {isLoading && (
+                <motion.div
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="flex gap-3"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center">
+                    <Sparkles className="w-5 h-5 text-primary-foreground" />
                   </div>
+                  <div className="glass-card rounded-2xl rounded-bl-md p-4">
+                    <div className="flex items-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                      <span className="text-sm text-muted-foreground">Thinking...</span>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+
+              <div ref={messagesEndRef} />
+            </div>
+
+            {/* Suggested Questions */}
+            {messages.length === 1 && (
+              <div className="mb-4">
+                <p className="text-xs text-muted-foreground mb-3 text-center">Suggested questions</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {suggestedQuestions.map((q, i) => (
+                    <motion.button
+                      key={i}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: i * 0.1 }}
+                      onClick={() => handleSend(q.text)}
+                      className="glass-card p-3 text-left hover:bg-white/10 transition-colors flex items-center gap-3 text-sm"
+                    >
+                      <q.icon className="w-4 h-4 text-primary flex-shrink-0" />
+                      <span className="text-muted-foreground">{q.text}</span>
+                    </motion.button>
+                  ))}
                 </div>
-              </motion.div>
+              </div>
             )}
 
-            <div ref={messagesEndRef} />
-          </div>
-
-          {/* Suggested Questions */}
-          {messages.length === 1 && (
-            <div className="mb-4">
-              <p className="text-xs text-muted-foreground mb-3 text-center">Suggested questions</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {suggestedQuestions.map((q, i) => (
-                  <motion.button
-                    key={i}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: i * 0.1 }}
-                    onClick={() => handleSend(q.text)}
-                    className="glass-card p-3 text-left hover:bg-white/10 transition-colors flex items-center gap-3 text-sm"
-                  >
-                    <q.icon className="w-4 h-4 text-primary flex-shrink-0" />
-                    <span className="text-muted-foreground">{q.text}</span>
-                  </motion.button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Input */}
-          <div className="glass-card p-3">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSend();
-              }}
-              className="flex gap-3"
-            >
-              <Input
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask anything about your learning..."
-                className="flex-1 h-12 bg-white/5 border-white/10 focus:border-primary"
-                disabled={isLoading}
-              />
-              <Button
-                type="submit"
-                variant="hero"
-                size="icon"
-                className="h-12 w-12"
-                disabled={!input.trim() || isLoading}
+            {/* Input */}
+            <div className="glass-card p-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSend();
+                }}
+                className="flex gap-3"
               >
-                <Send className="w-5 h-5" />
-              </Button>
-            </form>
+                <Input
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder="Ask anything about your learning..."
+                  className="flex-1 h-12 bg-white/5 border-white/10 focus:border-primary"
+                  disabled={isLoading}
+                />
+                <Button
+                  type="submit"
+                  variant="hero"
+                  size="icon"
+                  className="h-12 w-12"
+                  disabled={!input.trim() || isLoading}
+                >
+                  <Send className="w-5 h-5" />
+                </Button>
+              </form>
+            </div>
           </div>
+
+          {/* Learning Path Sidebar */}
+          {showSidebar && learningPath && (
+            <LearningPathSidebar
+              steps={learningPath.steps}
+              overallProgress={learningPath.overall_progress}
+              onNavigateToPath={() => navigate('/learning-path')}
+            />
+          )}
         </div>
       </main>
     </div>

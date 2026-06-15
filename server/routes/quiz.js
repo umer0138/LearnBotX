@@ -11,6 +11,7 @@ const upload = multer({ storage: multer.memoryStorage() });
 /**
  * Generate a fallback learning path structure when Gemini/API fails
  * Creates a basic learning path with structured steps based on quiz content
+ * Now includes ACTUAL QUIZ QUESTIONS in each module
  */
 function generateFallbackLearningPath(quizQuestions) {
   if (!quizQuestions || quizQuestions.length === 0) {
@@ -32,13 +33,21 @@ function generateFallbackLearningPath(quizQuestions) {
       description: `Master the core concepts from questions ${startIdx + 1}-${endIdx}`,
       topics: topicQuestions.map((q, idx) => ({
         topic_name: `Concept ${idx + 1}`,
-        description: q.q ? q.q.substring(0, 60) + '...' : 'Learn key concepts'
+        description: q.question ? q.question.substring(0, 60) + '...' : 'Learn key concepts'
       })),
       difficulty: 'Intermediate',
       estimated_hours: 0.5 + (topicQuestions.length * 0.25),
       progress_percent: 0,
       status: i === 0 ? 'in_progress' : (i > 0 ? 'locked' : 'completed'),
       xp_reward: 100 * (i + 1),
+      // **IMPORTANT: Include actual quiz questions in the module**
+      questions: topicQuestions.map((q, idx) => ({
+        question_number: startIdx + idx + 1,
+        question: q.question,
+        options: q.options,
+        correct_answer: q.correct,
+        explanation: q.explanation
+      })),
       tips: [
         'Review the concept carefully',
         'Take notes while learning',

@@ -1,0 +1,7 @@
+{
+  "ngrokUrl": "https://untidy-carload-freebie.ngrok-free.dev",
+  "mongoUri": "mongodb://localhost:27017/learnbot",
+  "configuredAt": "2026-06-14 12:00:00",
+  "version": "1.0",
+  "notes": "Update ngrokUrl with your current Kaggle notebook ngrok URL. Update mongoUri if using MongoDB Atlas."
+}

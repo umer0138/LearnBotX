@@ -165,7 +165,16 @@ function StepCard({ step, index }: { step: LearningStep; index: number }) {
                       <span className="text-muted-foreground">Progress: </span>
                       <span className="text-primary font-semibold">{step.progress_percent}%</span>
                     </div>
-                    <Button variant="hero" size="sm" className="group" onClick={() => navigate('/chat', { state: { topic: step.title, stepNumber: step.step_number } })}>
+                    <Button variant="hero" size="sm" className="group" onClick={() => {
+                      const pathData = localStorage.getItem('learningPath');
+                      navigate('/chat', { 
+                        state: { 
+                          topic: step.title, 
+                          stepNumber: step.step_number,
+                          learningPath: pathData ? JSON.parse(pathData) : null
+                        } 
+                      });
+                    }}>
                       Continue
                       <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                     </Button>
@@ -177,7 +186,20 @@ function StepCard({ step, index }: { step: LearningStep; index: number }) {
                       <CheckCircle2 className="w-4 h-4" />
                       <span>+{step.xp} XP earned</span>
                     </div>
-                    <Button variant="ghost" size="sm">
+                    <Button 
+                      variant="ghost" 
+                      size="sm"
+                      onClick={() => {
+                        const pathData = localStorage.getItem('learningPath');
+                        navigate('/chat', { 
+                          state: { 
+                            topic: step.title, 
+                            stepNumber: step.step_number,
+                            learningPath: pathData ? JSON.parse(pathData) : null
+                          } 
+                        });
+                      }}
+                    >
                       Review
                     </Button>
                   </>

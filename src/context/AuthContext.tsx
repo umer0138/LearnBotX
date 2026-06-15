@@ -1,11 +1,12 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { authAPI, User, AuthResponse } from '@/lib/api';
+import { authAPI, User, AuthResponse, resetBackendConnection } from '@/lib/api';
 
 interface AuthContextType {
     user: User | null;
     isLoading: boolean;
     isAuthenticated: boolean;
     login: (email: string, password: string) => Promise<void>;
+    loginWithRetry: (email: string, password: string) => Promise<void>;
     register: (name: string, email: string, password: string, level?: string) => Promise<void>;
     logout: () => void;
     updateUser: (user: User) => void;
@@ -28,8 +29,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 } catch (error: any) {
                     // Only clear token if it's a "genuine" auth error (e.g. 401)
                     // If it's a connection error, we keep it and maybe retry later
-                    if (error.message.includes('Connection to authentication server failed')) {
-                        console.error('📡 Auth check failed: Backend unreachable');
+                    if (error.message.includes('Connection to authentication server failed') || 
+                        error.message.includes('unavailable') ||
+                        error.message.includes('Backend')) {
+                        console.warn('📡 Auth check failed: Backend unreachable - keeping token for recovery');
                     } else {
                         console.error('🔐 Auth check failed: Token invalid or expired');
                         localStorage.removeItem('token');
@@ -48,6 +51,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(response);
     };
 
+    const loginWithRetry = async (email: string, password: string) => {
+        // Reset backend connection state before retrying
+        resetBackendConnection();
+        const response = await authAPI.loginWithRetry({ email, password });
+        localStorage.setItem('token', response.token);
+        setUser(response);
+    };
+
     const register = async (name: string, email: string, password: string, level?: string) => {
         const response = await authAPI.register({ name, email, password, level });
         localStorage.setItem('token', response.token);
@@ -57,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const logout = () => {
         localStorage.removeItem('token');
         setUser(null);
+        resetBackendConnection();
     };
 
     const updateUser = (userData: User) => {
@@ -70,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 isLoading,
                 isAuthenticated: !!user,
                 login,
+                loginWithRetry,
                 register,
                 logout,
                 updateUser,

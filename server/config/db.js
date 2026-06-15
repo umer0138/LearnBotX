@@ -22,7 +22,9 @@ const connectDB = async () => {
         });
         console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
     } catch (error) {
-        console.error(`❌ MongoDB Connection Error: ${error.message}`);
+        if (error.message !== 'IN_MEMORY_MODE') {
+            console.error(`❌ MongoDB Connection Error: ${error.message}`);
+        }
         
         // Use Memory Server if requested or if Atlas fails
         if (process.env.USE_MEMORY_DB === 'true' || error.message.includes('IN_MEMORY_MODE')) {

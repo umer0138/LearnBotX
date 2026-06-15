@@ -5,6 +5,9 @@ dns.setServers(['8.8.8.8', '8.8.4.4']);
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import connectDB from './config/db.js';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { PDFParse } from 'pdf-parse';
@@ -39,13 +42,19 @@ const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
 
 // Middleware
 app.use(cors({
-    origin: ['http://localhost:8080', 'http://localhost:8081', 'http://localhost:5173', 'http://localhost:3000'],
+    origin: ['http://localhost:8080', 'http://localhost:8081', 'http://localhost:5173', 'http://localhost:5174', 'http://localhost:3000'],
     credentials: true
 }));
 app.use(express.json());
 
 // Serve static files from public folder (HTML, CSS, JS)
 app.use(express.static('public'));
+
+// Setup path variables for serving built frontend from dist folder (production)
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const distPath = path.join(__dirname, '..', 'dist');
+app.use(express.static(distPath));
 
 // Flask API Proxy endpoint - forwards messages to Flask backend on ngrok
 app.post('/send', async (req, res) => {
@@ -205,9 +214,19 @@ app.use('/api/notes', notesRoutes);
 app.use('/api/progress', progressRoutes);
 app.use('/api/quiz', quizRoutes);
 
-// 404 handler
+// 404 handler - serve React app for SPA routing
 app.use((req, res) => {
-    res.status(404).json({ message: 'Route not found' });
+    // Only serve index.html for non-API routes
+    if (!req.path.startsWith('/api')) {
+        const indexPath = path.join(distPath, 'index.html');
+        if (fs.existsSync(indexPath)) {
+            res.sendFile(indexPath);
+        } else {
+            res.status(404).json({ message: 'React app not found. Build frontend with: npm run build' });
+        }
+    } else {
+        res.status(404).json({ message: 'Route not found' });
+    }
 });
 
 // Error handler

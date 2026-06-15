@@ -719,6 +719,24 @@ export default function Quiz() {
                       <RotateCcw className="w-4 h-4" />
                       Retry This Quiz
                     </Button>
+                    <Button 
+                      variant="secondary" 
+                      size="lg" 
+                      onClick={() => {
+                        const learningPath = localStorage.getItem('learningPath');
+                        const pathData = learningPath ? JSON.parse(learningPath) : null;
+                        navigate('/chat', { 
+                          state: { 
+                            learningPath: pathData,
+                            referredFromQuiz: true 
+                          } 
+                        });
+                      }} 
+                      className="gap-2 bg-gradient-to-r from-accent/20 to-primary/20 hover:from-accent/30 hover:to-primary/30 border border-accent/30 text-accent"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      Continue to Chat
+                    </Button>
                     <Button variant="secondary" size="lg" onClick={() => navigate('/learning-path')} className="gap-2 bg-gradient-to-r from-primary/20 to-accent/20 hover:from-primary/30 hover:to-accent/30 border border-primary/30">
                       <Target className="w-4 h-4" />
                       Check Learning Path

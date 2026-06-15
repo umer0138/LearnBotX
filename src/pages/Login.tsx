@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Sparkles, Mail, Lock, Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react';
+import { Sparkles, Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, RotateCcw, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,8 +14,11 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isBackendDown, setIsBackendDown] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
 
-  const { login } = useAuth();
+  const { login, loginWithRetry } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
@@ -24,8 +27,10 @@ export default function Login() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
 
     if (!email || !password) {
+      setError("Please fill in all fields");
       toast({
         title: "Error",
         description: "Please fill in all fields",
@@ -42,11 +47,61 @@ export default function Login() {
         title: "Welcome back! 🎉",
         description: "Successfully logged in to LearnBotX",
       });
+      setIsBackendDown(false);
+      setRetryCount(0);
       navigate(from, { replace: true });
     } catch (error: any) {
+      const errorMsg = error.message || "Invalid email or password";
+      setError(errorMsg);
+
+      // Check if it's a backend connectivity error
+      if (
+        errorMsg.includes('unavailable') ||
+        errorMsg.includes('Backend') ||
+        errorMsg.includes('connection') ||
+        errorMsg.includes('running')
+      ) {
+        setIsBackendDown(true);
+      }
+
       toast({
         title: "Login failed",
-        description: error.message || "Invalid email or password",
+        description: errorMsg,
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleRetry = async () => {
+    setError(null);
+    setRetryCount(prev => prev + 1);
+    setIsLoading(true);
+
+    try {
+      await loginWithRetry(email, password);
+      toast({
+        title: "Success! 🎉",
+        description: "Backend is back online. Successfully logged in!",
+      });
+      setIsBackendDown(false);
+      setRetryCount(0);
+      navigate(from, { replace: true });
+    } catch (error: any) {
+      const errorMsg = error.message || "Login failed";
+      setError(errorMsg);
+      
+      if (retryCount >= 2) {
+        setError(
+          errorMsg +
+          "\n\nBackend appears to be down. Please ensure:\n1. Run 'start-all.bat' in the project directory\n2. Backend is running on http://localhost:5000\n3. MongoDB is running"
+        );
+      }
+
+      toast({
+        title: "Still unable to connect",
+        description: errorMsg,
         variant: "destructive",
       });
     } finally {
@@ -87,6 +142,18 @@ export default function Login() {
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-6">
+              {/* Error Alert */}
+              {error && (
+                <motion.div
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="bg-destructive/10 border border-destructive/30 rounded-lg p-4 flex gap-3"
+                >
+                  <AlertCircle className="w-5 h-5 text-destructive flex-shrink-0 mt-0.5" />
+                  <div className="text-sm text-destructive whitespace-pre-wrap">{error}</div>
+                </motion.div>
+              )}
+
               {/* Email */}
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
@@ -136,25 +203,53 @@ export default function Login() {
               </div>
 
               {/* Submit Button */}
-              <Button
-                type="submit"
-                variant="hero"
-                size="lg"
-                className="w-full group"
-                disabled={isLoading}
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                    Signing in...
-                  </>
-                ) : (
-                  <>
-                    Sign In
-                    <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-                  </>
-                )}
-              </Button>
+              {!isBackendDown ? (
+                <Button
+                  type="submit"
+                  variant="hero"
+                  size="lg"
+                  className="w-full group"
+                  disabled={isLoading}
+                >
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin mr-2" />
+                      Signing in...
+                    </>
+                  ) : (
+                    <>
+                      Sign In
+                      <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                    </>
+                  )}
+                </Button>
+              ) : (
+                <div className="space-y-3">
+                  <Button
+                    type="button"
+                    onClick={handleRetry}
+                    variant="hero"
+                    size="lg"
+                    className="w-full group"
+                    disabled={isLoading}
+                  >
+                    {isLoading ? (
+                      <>
+                        <Loader2 className="w-5 h-5 animate-spin mr-2" />
+                        Retrying...
+                      </>
+                    ) : (
+                      <>
+                        <RotateCcw className="w-5 h-5 mr-2" />
+                        Retry Connection {retryCount > 0 && `(${retryCount})`}
+                      </>
+                    )}
+                  </Button>
+                  <p className="text-center text-xs text-muted-foreground">
+                    Backend appears offline. Make sure to run 'start-all.bat' in the project directory.
+                  </p>
+                </div>
+              )}
             </form>
 
             {/* Divider */}
